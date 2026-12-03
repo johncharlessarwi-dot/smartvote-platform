@@ -1,6 +1,6 @@
 function parseUtcIso(value: string): number | null {
-  const dateOnly = /^\\d{4}-\\d{2}-\\d{2}$/.test(value);
-  const timestamp = /^(\\d{4}-\\d{2}-\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{1,3}))?Z$/.exec(value);
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const timestamp = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z$/.exec(value);
   if (!dateOnly && !timestamp) return null;
 
   const milliseconds = Date.parse(value);
