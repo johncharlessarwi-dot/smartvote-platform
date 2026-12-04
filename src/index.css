@@ -1,1 +1,14 @@
 @import "tailwindcss";
+
+:where(a,button,input,select,textarea,[role="button"]):focus-visible{outline:3px solid #2563eb;outline-offset:3px}
+button,input,select,textarea{min-height:44px;max-width:100%}
+img,svg{max-width:100%}
+@media(max-width:640px){.container{padding-inline:1rem}.grid{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Control feedback and touch behavior */
+:where(input,select,textarea)::placeholder{opacity:1;color:color-mix(in srgb,currentColor 55%,transparent)}:where(button:disabled){opacity:.55;cursor:not-allowed}:where(button,a){-webkit-tap-highlight-color:transparent}
+
+/* Typography hierarchy and long-content resilience */
+:where(h1,h2,h3){text-wrap:balance}:where(p,li){text-wrap:pretty}:where(pre,code){overflow-wrap:anywhere;max-width:100%}
+
