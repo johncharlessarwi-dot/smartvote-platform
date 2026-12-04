@@ -8,3 +8,7 @@ img,svg{max-width:100%}
 
 /* Control feedback and touch behavior */
 :where(input,select,textarea)::placeholder{opacity:1;color:color-mix(in srgb,currentColor 55%,transparent)}:where(button:disabled){opacity:.55;cursor:not-allowed}:where(button,a){-webkit-tap-highlight-color:transparent}
+
+/* Typography hierarchy and long-content resilience */
+:where(h1,h2,h3){text-wrap:balance}:where(p,li){text-wrap:pretty}:where(pre,code){overflow-wrap:anywhere;max-width:100%}
+
