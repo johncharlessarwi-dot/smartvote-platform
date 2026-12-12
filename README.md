@@ -1,3 +1,5 @@
+
+[![Proprietary License](https://img.shields.io/badge/license-Proprietary-red.svg)](LICENSE)
 <p align="center">
   <a href="https://github.com/johncharlessarwi-dot"><img src="https://avatars.githubusercontent.com/u/263143496?v=4" width="120" height="120" alt="John Charles Sarwi" /></a>
   <br />
