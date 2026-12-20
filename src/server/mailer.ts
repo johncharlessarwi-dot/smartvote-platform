@@ -6,11 +6,18 @@ type TransactionalEmail = {
 };
 
 export function emailDeliveryConfigured(): boolean {
-  return Boolean(
-    process.env.RESEND_API_KEY?.trim() &&
-    process.env.EMAIL_FROM?.trim() &&
-    process.env.APP_URL?.trim(),
-  );
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.EMAIL_FROM?.trim();
+  const appUrl = process.env.APP_URL?.trim();
+  if (!apiKey || !from || !appUrl) return false;
+
+  try {
+    const origin = new URL(appUrl);
+    return origin.protocol === "https:" ||
+      (process.env.NODE_ENV === "development" && origin.protocol === "http:");
+  } catch {
+    return false;
+  }
 }
 
 export async function sendTransactionalEmail(email: TransactionalEmail): Promise<void> {
