@@ -142,10 +142,11 @@ router.post("/auth/password-reset/confirm", requireTrustedOrigin, async (req: Re
       });
       if (claimed.count !== 1) return false;
 
-      await transaction.user.update({
-        where: { id: existing.userId },
+      const passwordUpdated = await transaction.user.updateMany({
+        where: { id: existing.userId, disabledAt: null },
         data: { passwordHash },
       });
+      if (passwordUpdated.count !== 1) return false;
       await transaction.passwordResetToken.deleteMany({ where: { userId: existing.userId } });
       await transaction.session.updateMany({
         where: { userId: existing.userId, revokedAt: null },
