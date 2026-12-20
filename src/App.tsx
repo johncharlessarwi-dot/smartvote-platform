@@ -67,6 +67,9 @@ export default function App() {
   const [tenantElectionStartsAt, setTenantElectionStartsAt] = useState('');
   const [tenantElectionEndsAt, setTenantElectionEndsAt] = useState('');
   const [tenantElectionCreating, setTenantElectionCreating] = useState(false);
+  const [tenantPositionDrafts, setTenantPositionDrafts] = useState<Record<string, string>>({});
+  const [tenantPositionErrors, setTenantPositionErrors] = useState<Record<string, string>>({});
+  const [tenantPositionCreatingFor, setTenantPositionCreatingFor] = useState<string | null>(null);
   const [orgDashboardSubTab, setOrgDashboardSubTab] = useState<'overview' | 'elections' | 'candidates' | 'voters' | 'campaigns' | 'reports' | 'notifications' | 'audit-logs' | 'settings'>('overview');
 
   const handleOrgLogin = async (e: React.FormEvent) => {
@@ -156,7 +159,7 @@ export default function App() {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Election could not be created.');
-      setTenantElections((current) => [{ ...result.election, _count: { positions: 0 } }, ...current]);
+      setTenantElections((current) => [{ ...result.election, positions: [], _count: { positions: 0 } }, ...current]);
       setTenantElectionTitle('');
       setTenantElectionDescription('');
       setTenantElectionStartsAt('');
@@ -169,6 +172,40 @@ export default function App() {
   };
 
   const canManageTenantElections = ['ORGANIZATION_ADMIN', 'ORGANIZATION_MANAGER', 'ELECTION_OFFICER'].includes(orgAuthUser.role);
+
+  const handleCreateTenantPosition = async (electionId: string, e: React.FormEvent) => {
+    e.preventDefault();
+    const name = tenantPositionDrafts[electionId]?.trim() || '';
+    if (!name) return;
+    setTenantPositionErrors((current) => ({ ...current, [electionId]: '' }));
+    setTenantPositionCreatingFor(electionId);
+
+    try {
+      const response = await fetch(`/api/tenant/elections/${electionId}/positions`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Position could not be created.');
+      setTenantElections((current) => current.map((election) => election.id === electionId
+        ? {
+            ...election,
+            positions: [...(election.positions || []), result.position],
+            _count: { ...(election._count || {}), positions: (election._count?.positions || 0) + 1 }
+          }
+        : election));
+      setTenantPositionDrafts((current) => ({ ...current, [electionId]: '' }));
+    } catch (error) {
+      setTenantPositionErrors((current) => ({
+        ...current,
+        [electionId]: error instanceof Error ? error.message : 'Position could not be created.'
+      }));
+    } finally {
+      setTenantPositionCreatingFor(null);
+    }
+  };
 
   // Clubs State with Organization Context
   const [clubsList, setClubsList] = useState<any[]>([
@@ -930,6 +967,30 @@ export default function App() {
                         <span>{election._count?.positions ?? 0} positions</span>
                         <span>Created {new Date(election.createdAt).toLocaleDateString()}</span>
                       </div>
+                      {election.positions?.length > 0 && (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {election.positions.map((position: any) => (
+                            <span key={position.id} className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">{position.name}</span>
+                          ))}
+                        </div>
+                      )}
+                      {canManageTenantElections && election.status === 'DRAFT' && (
+                        <form onSubmit={(event) => handleCreateTenantPosition(election.id, event)} className="mt-4 flex flex-wrap gap-2">
+                          <input
+                            required
+                            minLength={2}
+                            maxLength={80}
+                            value={tenantPositionDrafts[election.id] || ''}
+                            onChange={(event) => setTenantPositionDrafts((current) => ({ ...current, [election.id]: event.target.value }))}
+                            placeholder="Add position (e.g. President)"
+                            className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                          />
+                          <button type="submit" disabled={tenantPositionCreatingFor === election.id} className="rounded-lg border border-blue-200 px-4 py-2 text-xs font-bold text-blue-800 hover:bg-blue-50 disabled:opacity-60">
+                            {tenantPositionCreatingFor === election.id ? 'Adding...' : 'Add position'}
+                          </button>
+                        </form>
+                      )}
+                      {tenantPositionErrors[election.id] && <p role="alert" className="mt-2 text-xs text-red-600">{tenantPositionErrors[election.id]}</p>}
                     </article>
                   ))}
                 </div>
