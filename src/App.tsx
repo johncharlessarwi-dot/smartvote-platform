@@ -99,6 +99,11 @@ export default function App() {
   const [tenantInvitations, setTenantInvitations] = useState<any[]>([]);
   const [tenantAccessLoading, setTenantAccessLoading] = useState(false);
   const [tenantAccessError, setTenantAccessError] = useState('');
+  const [tenantOrganizationForm, setTenantOrganizationForm] = useState({ name: '', contactEmail: '', logoUrl: '' });
+  const [tenantOrganizationLoading, setTenantOrganizationLoading] = useState(false);
+  const [tenantOrganizationSaving, setTenantOrganizationSaving] = useState(false);
+  const [tenantOrganizationError, setTenantOrganizationError] = useState('');
+  const [tenantOrganizationMessage, setTenantOrganizationMessage] = useState('');
   const [tenantInvitationEmail, setTenantInvitationEmail] = useState('');
   const [tenantInvitationRole, setTenantInvitationRole] = useState('VOTER');
   const [tenantInvitationToken, setTenantInvitationToken] = useState('');
@@ -255,6 +260,36 @@ export default function App() {
         email: '',
       });
       setActiveTab('org-login');
+    }
+  };
+
+
+  const handleSaveTenantOrganization = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTenantOrganizationError('');
+    setTenantOrganizationMessage('');
+    setTenantOrganizationSaving(true);
+    try {
+      const response = await fetch('/api/tenant/organization', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(tenantOrganizationForm)
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Organization profile could not be saved.');
+      const organization = result.organization;
+      setTenantOrganizationForm({
+        name: organization.name,
+        contactEmail: organization.contactEmail,
+        logoUrl: organization.logoUrl || ''
+      });
+      setOrgAuthUser((current) => ({ ...current, orgName: organization.name }));
+      setTenantOrganizationMessage('Organization profile updated successfully.');
+    } catch (error) {
+      setTenantOrganizationError(error instanceof Error ? error.message : 'Organization profile could not be saved.');
+    } finally {
+      setTenantOrganizationSaving(false);
     }
   };
 
@@ -716,6 +751,41 @@ export default function App() {
       })
       .catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    if (!orgAuthUser.loggedIn) {
+      setTenantOrganizationForm({ name: '', contactEmail: '', logoUrl: '' });
+      setTenantOrganizationError('');
+      setTenantOrganizationMessage('');
+      setTenantOrganizationLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setTenantOrganizationError('');
+    setTenantOrganizationMessage('');
+    setTenantOrganizationLoading(true);
+    fetch('/api/tenant/organization', { credentials: 'include' })
+      .then(async (response) => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Could not load organization profile.');
+        if (!cancelled) {
+          setTenantOrganizationForm({
+            name: result.organization.name,
+            contactEmail: result.organization.contactEmail,
+            logoUrl: result.organization.logoUrl || ''
+          });
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) setTenantOrganizationError(error instanceof Error ? error.message : 'Could not load organization profile.');
+      })
+      .finally(() => {
+        if (!cancelled) setTenantOrganizationLoading(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [orgAuthUser.loggedIn, orgAuthUser.orgId]);
 
   useEffect(() => {
     if (!orgAuthUser.loggedIn) {
@@ -1278,6 +1348,49 @@ export default function App() {
               <p className="mt-2 text-sm text-slate-300">Signed in as {orgAuthUser.username} · {orgAuthUser.role.replaceAll('_', ' ')}</p>
               <p className="mt-5 inline-flex rounded-full border border-amber-300/40 bg-amber-300/10 px-3 py-1 text-xs font-bold text-amber-200">Core election modules are still in development</p>
             </div>
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-5" aria-labelledby="tenant-organization-profile-title">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                  <h2 id="tenant-organization-profile-title" className="text-lg font-extrabold text-slate-900">Organization profile</h2>
+                  <p className="mt-1 text-sm text-slate-500">Manage the public identity and official contact address for this workspace.</p>
+                </div>
+                {tenantOrganizationForm.logoUrl && <img src={tenantOrganizationForm.logoUrl} alt="Organization logo preview" referrerPolicy="no-referrer" className="h-12 max-w-32 rounded-lg border border-slate-200 object-contain p-1" />}
+              </div>
+              {tenantOrganizationLoading ? (
+                <p role="status" className="text-sm text-slate-500">Loading organization profile...</p>
+              ) : (
+                <form onSubmit={handleSaveTenantOrganization} className="grid gap-4 md:grid-cols-2">
+                  <div>
+                    <label htmlFor="tenant-org-name" className="mb-1 block text-xs font-bold text-slate-700">Organization name</label>
+                    <input id="tenant-org-name" required minLength={2} maxLength={120} value={tenantOrganizationForm.name} onChange={(e) => setTenantOrganizationForm((current) => ({ ...current, name: e.target.value }))} disabled={!['OWNER', 'ADMIN'].includes(orgAuthUser.membershipRole)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm disabled:opacity-70" />
+                  </div>
+                  <div>
+                    <label htmlFor="tenant-org-contact-email" className="mb-1 block text-xs font-bold text-slate-700">Official contact email</label>
+                    <input id="tenant-org-contact-email" type="email" required maxLength={254} value={tenantOrganizationForm.contactEmail} onChange={(e) => setTenantOrganizationForm((current) => ({ ...current, contactEmail: e.target.value }))} disabled={!['OWNER', 'ADMIN'].includes(orgAuthUser.membershipRole)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm disabled:opacity-70" />
+                  </div>
+                  <div>
+                    <label htmlFor="tenant-org-logo-url" className="mb-1 block text-xs font-bold text-slate-700">Logo URL (HTTPS only)</label>
+                    <input id="tenant-org-logo-url" type="url" value={tenantOrganizationForm.logoUrl} onChange={(e) => setTenantOrganizationForm((current) => ({ ...current, logoUrl: e.target.value }))} placeholder="https://cdn.example.com/logo.png" disabled={!['OWNER', 'ADMIN'].includes(orgAuthUser.membershipRole)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm disabled:opacity-70" />
+                  </div>
+                  <div>
+                    <label htmlFor="tenant-org-id" className="mb-1 block text-xs font-bold text-slate-700">Tenant ID (read-only)</label>
+                    <input id="tenant-org-id" value={orgAuthUser.orgId} disabled readOnly className="w-full rounded-xl border border-slate-200 bg-slate-100 p-3 font-mono text-sm text-slate-500" />
+                  </div>
+                  <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                    <div className="space-y-1">
+                      {tenantOrganizationError && <p role="alert" className="text-sm text-red-700">{tenantOrganizationError}</p>}
+                      {tenantOrganizationMessage && <p role="status" className="text-sm text-emerald-700">{tenantOrganizationMessage}</p>}
+                      {!['OWNER', 'ADMIN'].includes(orgAuthUser.membershipRole) && <p className="text-xs text-slate-500">Only organization owners and administrators can edit this profile.</p>}
+                    </div>
+                    {['OWNER', 'ADMIN'].includes(orgAuthUser.membershipRole) && (
+                      <button type="submit" disabled={tenantOrganizationSaving || tenantOrganizationLoading} className="rounded-xl bg-blue-900 px-5 py-3 text-xs font-bold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60">
+                        {tenantOrganizationSaving ? 'Saving profile...' : 'Save organization profile'}
+                      </button>
+                    )}
+                  </div>
+                </form>
+              )}
+            </section>
             <div className="grid gap-4 md:grid-cols-2">
               <div className="rounded-2xl border border-slate-200 bg-white p-6">
                 <h2 className="font-bold text-slate-900">Organization identity</h2>
@@ -3517,9 +3630,7 @@ export default function App() {
                     <input type="text" disabled defaultValue={orgAuthUser.orgId} className="w-full bg-slate-100 border border-slate-200 rounded-xl p-3 font-mono text-slate-500" />
                   </div>
                   <div className="pt-2">
-                    <button onClick={() => alert("Organization settings saved successfully.")} className="px-6 py-3 bg-blue-900 text-white font-bold rounded-xl hover:bg-blue-800 transition">
-                      Save Changes
-                    </button>
+                    <p className="text-xs text-amber-700">This legacy preview form is read-only. Use the verified organization workspace profile form to save changes.</p>
                   </div>
                 </div>
               </div>
@@ -3534,9 +3645,9 @@ export default function App() {
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
           <div>© 2026 SmartVote AI Enterprise Election Platform. All rights reserved.</div>
           <div className="flex space-x-6 text-slate-400 font-mono text-[11px]">
-            <span>TENANT_ISOLATION: STRICT</span>
-            <span>ENCRYPTION: AES-256</span>
-            <span>STATUS: 99.99% UPTIME</span>
+            <span>TENANT_SCOPE: SESSION-BOUND</span>
+            <span>BALLOT_SECURITY: NOT CERTIFIED</span>
+            <span>SERVICE_SLA: NOT PUBLISHED</span>
           </div>
         </div>
       </footer>
