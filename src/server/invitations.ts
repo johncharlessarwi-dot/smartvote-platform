@@ -140,6 +140,7 @@ router.patch(
       if (nextStatus !== undefined) data.status = nextStatus as "ACTIVE" | "SUSPENDED";
 
       const member = await prisma.$transaction(async (transaction) => {
+        await transaction.$queryRaw`SELECT 1 FROM "Organization" WHERE "id" = ${organizationId(req)} FOR UPDATE`;
         if ((nextRole === "ADMIN" || nextRole === "ELECTION_OFFICER") && existing.role !== "ADMIN" && existing.role !== "ELECTION_OFFICER") {
           const currentUsage = await transaction.membership.count({ where: { organizationId: organizationId(req), status: "ACTIVE", role: { in: ["OWNER", "ADMIN", "ELECTION_OFFICER"] } } });
           const pending = await transaction.invitation.count({ where: { organizationId: organizationId(req), status: "PENDING", expiresAt: { gt: new Date() }, role: { in: ["ADMIN", "ELECTION_OFFICER"] } } });
@@ -247,6 +248,7 @@ router.post(
 
     try {
       const invitation = await prisma.$transaction(async (transaction) => {
+        await transaction.$queryRaw`SELECT 1 FROM "Organization" WHERE "id" = ${organizationId(req)} FOR UPDATE`;
         await transaction.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${organizationId(req)}), hashtext(${email}))) AS advisory_lock`;
 
         if (role === "ADMIN" || role === "ELECTION_OFFICER") {
@@ -357,7 +359,11 @@ router.post(
       });
     } catch (error) {
       if (error instanceof InvitationError) {
-        if (error.code === "PLAN_LIMIT_EXCEEDED") { res.status(403).json(JSON.parse(error.message)); return; }
+        if (error.code === "PLAN_LIMIT_EXCEEDED") {
+          const limit = JSON.parse(error.message) as ReturnType<typeof planLimitResponse>;
+          await prisma.auditLog.create({ data: { organizationId: organizationId(req), userId: userId(req), action: "PLAN_LIMIT_EXCEEDED", targetType: "Invitation", metadata: { ...limit, plan: "FREE" } } }).catch(() => undefined);
+          res.status(403).json(limit); return;
+        }
         const status = error.code === "FORBIDDEN" ? 403 : error.code === "CONFLICT" ? 409 : 400;
         res.status(status).json({ error: error.message });
         return;
