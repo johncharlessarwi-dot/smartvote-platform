@@ -99,6 +99,11 @@ export default function App() {
   const [tenantInvitations, setTenantInvitations] = useState<any[]>([]);
   const [tenantAccessLoading, setTenantAccessLoading] = useState(false);
   const [tenantAccessError, setTenantAccessError] = useState('');
+  const [tenantOrganizationForm, setTenantOrganizationForm] = useState({ name: '', contactEmail: '', logoUrl: '' });
+  const [tenantOrganizationLoading, setTenantOrganizationLoading] = useState(false);
+  const [tenantOrganizationSaving, setTenantOrganizationSaving] = useState(false);
+  const [tenantOrganizationError, setTenantOrganizationError] = useState('');
+  const [tenantOrganizationMessage, setTenantOrganizationMessage] = useState('');
   const [tenantInvitationEmail, setTenantInvitationEmail] = useState('');
   const [tenantInvitationRole, setTenantInvitationRole] = useState('VOTER');
   const [tenantInvitationToken, setTenantInvitationToken] = useState('');
@@ -255,6 +260,36 @@ export default function App() {
         email: '',
       });
       setActiveTab('org-login');
+    }
+  };
+
+
+  const handleSaveTenantOrganization = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTenantOrganizationError('');
+    setTenantOrganizationMessage('');
+    setTenantOrganizationSaving(true);
+    try {
+      const response = await fetch('/api/tenant/organization', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(tenantOrganizationForm)
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Organization profile could not be saved.');
+      const organization = result.organization;
+      setTenantOrganizationForm({
+        name: organization.name,
+        contactEmail: organization.contactEmail,
+        logoUrl: organization.logoUrl || ''
+      });
+      setOrgAuthUser((current) => ({ ...current, orgName: organization.name }));
+      setTenantOrganizationMessage('Organization profile updated successfully.');
+    } catch (error) {
+      setTenantOrganizationError(error instanceof Error ? error.message : 'Organization profile could not be saved.');
+    } finally {
+      setTenantOrganizationSaving(false);
     }
   };
 
@@ -716,6 +751,38 @@ export default function App() {
       })
       .catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    if (!orgAuthUser.loggedIn) {
+      setTenantOrganizationForm({ name: '', contactEmail: '', logoUrl: '' });
+      setTenantOrganizationError('');
+      setTenantOrganizationMessage('');
+      return;
+    }
+
+    let cancelled = false;
+    setTenantOrganizationLoading(true);
+    fetch('/api/tenant/organization', { credentials: 'include' })
+      .then(async (response) => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Could not load organization profile.');
+        if (!cancelled) {
+          setTenantOrganizationForm({
+            name: result.organization.name,
+            contactEmail: result.organization.contactEmail,
+            logoUrl: result.organization.logoUrl || ''
+          });
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) setTenantOrganizationError(error instanceof Error ? error.message : 'Could not load organization profile.');
+      })
+      .finally(() => {
+        if (!cancelled) setTenantOrganizationLoading(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [orgAuthUser.loggedIn, orgAuthUser.orgId]);
 
   useEffect(() => {
     if (!orgAuthUser.loggedIn) {
