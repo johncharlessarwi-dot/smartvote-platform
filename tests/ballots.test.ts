@@ -15,17 +15,18 @@ test("ballots are AES-GCM encrypted and integrity checked with a separate HMAC k
         { positionId: "treasurer", candidateId: "candidate-2" },
       ],
     };
-    const encrypted = encryptBallot(ballot);
+    const encrypted = encryptBallot(ballot, "election-1");
     assert.ok(encrypted);
     assert.notEqual(encrypted.encryptedPayload.includes("candidate-1"), true);
-    assert.deepEqual(decryptBallot(encrypted.encryptedPayload, encrypted.integrityDigest), ballot);
-    assert.equal(decryptBallot(encrypted.encryptedPayload, "0".repeat(64)), null);
+    assert.deepEqual(decryptBallot("election-1", encrypted.encryptedPayload, encrypted.integrityDigest), ballot);
+    assert.equal(decryptBallot("election-2", encrypted.encryptedPayload, encrypted.integrityDigest), null);
+    assert.equal(decryptBallot("election-1", encrypted.encryptedPayload, "0".repeat(64)), null);
 
     const [version, iv, tag, ciphertext] = encrypted.encryptedPayload.split(".");
     assert.equal(version, "v1");
     assert.ok(iv && tag && ciphertext);
     const changed = ciphertext.slice(0, -1) + (ciphertext.endsWith("A") ? "B" : "A");
-    assert.equal(decryptBallot([version, iv, tag, changed].join("."), encrypted.integrityDigest), null);
+    assert.equal(decryptBallot("election-1", [version, iv, tag, changed].join("."), encrypted.integrityDigest), null);
   } finally {
     if (previousEncryption === undefined) delete process.env.BALLOT_ENCRYPTION_KEY;
     else process.env.BALLOT_ENCRYPTION_KEY = previousEncryption;
@@ -40,7 +41,7 @@ test("ballot encryption fails closed when keys are missing or reused", () => {
   try {
     delete process.env.BALLOT_ENCRYPTION_KEY;
     delete process.env.BALLOT_INTEGRITY_KEY;
-    assert.equal(encryptBallot({ selections: [] }), null);
+    assert.equal(encryptBallot({ selections: [] }, "election-1"), null);
 
     process.env.BALLOT_ENCRYPTION_KEY = "a".repeat(64);
     process.env.BALLOT_INTEGRITY_KEY = "a".repeat(64);
