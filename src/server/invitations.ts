@@ -230,7 +230,7 @@ router.post(
 
     try {
       const invitation = await prisma.$transaction(async (transaction) => {
-        await transaction.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${organizationId(req)}), hashtext(${email}))`;
+        await transaction.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${organizationId(req)}), hashtext(${email}))) AS advisory_lock`;
 
         const existingUser = await transaction.user.findUnique({
           where: { email },
