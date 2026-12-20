@@ -142,7 +142,7 @@ router.post(
       const election = await prisma.$transaction(async (transaction) => {
         await transaction.$queryRaw`SELECT 1 FROM "Organization" WHERE "id" = ${organizationId(req)} FOR UPDATE`;
         const now = new Date();
-        const monthlyUsage = await transaction.election.count({ where: { organizationId: organizationId(req), createdAt: { gte: new Date(now.getFullYear(), now.getMonth(), 1), lt: new Date(now.getFullYear(), now.getMonth() + 1, 1) } } });
+        const monthlyUsage = await transaction.election.count({ where: { organizationId: organizationId(req), createdAt: { gte: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)), lt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)) } } });
         if (wouldExceedPlanLimit("electionsPerCalendarMonth", monthlyUsage)) {
           await recordPlanLimitBlock(transaction, { organizationId: organizationId(req), userId: userId(req), limitName: "electionsPerCalendarMonth", currentUsage: monthlyUsage, maxAllowed: PLAN_LIMITS.FREE.electionsPerCalendarMonth, targetType: "Election" });
           return { planLimit: planLimitResponse("electionsPerCalendarMonth", monthlyUsage, PLAN_LIMITS.FREE.electionsPerCalendarMonth) };
@@ -357,7 +357,7 @@ router.post(
           return { error: "INVALID_WINDOW" as const };
         }
 
-        const activeCount = await transaction.election.count({ where: { organizationId: organizationId(req), status: { in: ["ACTIVE", "SCHEDULED"] }, id: { not: election.id }, startsAt: { lt: election.endsAt }, endsAt: { gt: election.startsAt } } });
+        const activeCount = await transaction.election.count({ where: { organizationId: organizationId(req), id: { not: election.id }, OR: [{ status: "ACTIVE", OR: [{ endsAt: null }, { endsAt: { gt: election.startsAt } }] }, { status: "SCHEDULED", startsAt: { lt: election.endsAt }, endsAt: { gt: election.startsAt } }] } });
         if (wouldExceedPlanLimit("activeElections", activeCount)) {
           await recordPlanLimitBlock(transaction, { organizationId: organizationId(req), userId: userId(req), limitName: "activeElections", currentUsage: activeCount, maxAllowed: PLAN_LIMITS.FREE.activeElections, targetType: "Election", targetId: election.id });
           return { planLimit: planLimitResponse("activeElections", activeCount, PLAN_LIMITS.FREE.activeElections) };
