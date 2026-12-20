@@ -750,7 +750,7 @@ export default function App() {
       const unmatched = result.unmatchedEmails?.length || 0;
       setTenantVoterImportResult((current) => ({
         ...current,
-        [electionId]: `Imported ${result.importedCount} voter(s). ${unmatched} email(s) did not match an active VOTER member.`
+        [electionId]: `Imported ${result.importedCount} voter(s). ${unmatched} email(s) did not match an active VOTER or CANDIDATE member.`
       }));
       setTenantVoterImportText((current) => ({ ...current, [electionId]: '' }));
     } catch (error) {
