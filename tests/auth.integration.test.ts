@@ -5,6 +5,7 @@ import express from "express";
 import test from "node:test";
 import { authRouter } from "../src/server/auth";
 import { electionRouter } from "../src/server/elections";
+import { voterCandidateRouter } from "../src/server/voters-candidates";
 import { prisma } from "../src/server/db";
 import { hashPassword } from "../src/server/password";
 
@@ -93,6 +94,7 @@ test("database-backed login is tenant-scoped, rejects cross-tenant access and re
     app.use(express.json());
     app.use("/api", authRouter);
     app.use("/api", electionRouter);
+    app.use("/api", voterCandidateRouter);
     server = app.listen(0);
     await new Promise<void>((resolve, reject) => {
       server!.once("listening", resolve);
@@ -210,6 +212,8 @@ test("database-backed login is tenant-scoped, rejects cross-tenant access and re
       body: JSON.stringify({ name: "President", description: "Student union president." }),
     });
     assert.equal(createPosition.status, 201);
+    const createdPositionBody = await createPosition.json() as { position: { id: string } };
+    const positionId = createdPositionBody.position.id;
 
     const duplicatePosition = await fetch(`${baseUrl}/api/tenant/elections/${electionId}/positions`, {
       method: "POST",
@@ -238,6 +242,63 @@ test("database-backed login is tenant-scoped, rejects cross-tenant access and re
     const voterSetCookie = voterLogin.headers.get("set-cookie");
     assert.ok(voterSetCookie);
     const voterCookie = voterSetCookie.split(";")[0];
+
+    const voterImport = await fetch(`${baseUrl}/api/tenant/elections/${electionId}/voters/import`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie, Origin: origin },
+      body: JSON.stringify({ emails: [`voter-${suffix}@example.test`, `missing-${suffix}@example.test`] }),
+    });
+    assert.equal(voterImport.status, 200);
+    const voterImportBody = await voterImport.json() as { importedCount: number; unmatchedEmails: string[] };
+    assert.equal(voterImportBody.importedCount, 1);
+    assert.deepEqual(voterImportBody.unmatchedEmails, [`missing-${suffix}@example.test`]);
+
+    const voterList = await fetch(`${baseUrl}/api/tenant/elections/${electionId}/voters`, {
+      headers: { Cookie: cookie },
+    });
+    assert.equal(voterList.status, 200);
+    const voterListBody = await voterList.json() as { voters: Array<{ user: { email: string }; status: string }> };
+    assert.equal(voterListBody.voters.length, 1);
+    assert.equal(voterListBody.voters[0].status, "ELIGIBLE");
+
+    const updateVoterStatus = await fetch(`${baseUrl}/api/tenant/elections/${electionId}/voters/${voterUserId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Cookie: cookie, Origin: origin },
+      body: JSON.stringify({ status: "SUSPENDED" }),
+    });
+    assert.equal(updateVoterStatus.status, 200);
+
+    const candidateApplication = await fetch(`${baseUrl}/api/tenant/elections/${electionId}/positions/${positionId}/candidates`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: voterCookie, Origin: origin },
+      body: JSON.stringify({ manifesto: "Improve student representation and transparent services." }),
+    });
+    assert.equal(candidateApplication.status, 201);
+    const candidateApplicationBody = await candidateApplication.json() as { candidate: { id: string; status: string } };
+    assert.equal(candidateApplicationBody.candidate.status, "PENDING");
+    const candidateId = candidateApplicationBody.candidate.id;
+
+    const duplicateApplication = await fetch(`${baseUrl}/api/tenant/elections/${electionId}/positions/${positionId}/candidates`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: voterCookie, Origin: origin },
+      body: JSON.stringify({ manifesto: "Duplicate application." }),
+    });
+    assert.equal(duplicateApplication.status, 409);
+
+    const candidateList = await fetch(`${baseUrl}/api/tenant/elections/${electionId}/candidates`, {
+      headers: { Cookie: cookie },
+    });
+    assert.equal(candidateList.status, 200);
+    const candidateListBody = await candidateList.json() as { candidates: Array<{ id: string; status: string }> };
+    assert.equal(candidateListBody.candidates.length, 1);
+    assert.equal(candidateListBody.candidates[0].status, "PENDING");
+
+    const approveCandidate = await fetch(`${baseUrl}/api/tenant/elections/${electionId}/candidates/${candidateId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Cookie: cookie, Origin: origin },
+      body: JSON.stringify({ status: "APPROVED" }),
+    });
+    assert.equal(approveCandidate.status, 200);
 
     const voterCreateElection = await fetch(`${baseUrl}/api/tenant/elections`, {
       method: "POST",
