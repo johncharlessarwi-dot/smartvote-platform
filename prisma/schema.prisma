@@ -118,8 +118,8 @@ model User {
   auditLogs       AuditLog[]
   sentInvitations Invitation[] @relation("InvitationSender")
   acceptedInvitations Invitation[] @relation("InvitationAccepter")
-  emailVerificationTokens EmailVerificationToken[]
-  passwordResetTokens PasswordResetToken[]
+  emailVerificationToken  EmailVerificationToken?
+  passwordResetToken      PasswordResetToken?
 }
 
 model Membership {
