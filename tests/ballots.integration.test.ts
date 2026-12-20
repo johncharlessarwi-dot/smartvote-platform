@@ -141,7 +141,7 @@ test("launched elections accept one encrypted ballot from an eligible tenant vot
     assert.ok(participation);
     assert.notEqual(participation.receiptHash, castBody.receipt);
     assert.equal(ballots.length, 1);
-    const decoded = decryptBallot(ballots[0]!.encryptedPayload, ballots[0]!.integrityDigest) as {
+    const decoded = decryptBallot(election.id, ballots[0]!.encryptedPayload, ballots[0]!.integrityDigest) as {
       version: number;
       selections: Array<{ positionId: string; candidateId: string }>;
     };
