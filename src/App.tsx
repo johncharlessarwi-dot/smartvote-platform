@@ -3394,160 +3394,115 @@ export default function App() {
         {/* TAB 6: VOTER PORTAL (REGISTER & CAST VOTE) */}
         {/* ========================================================== */}
         {activeTab === 'voter-portal' && (
-          <div className="max-w-4xl mx-auto space-y-8 animate-fadeIn py-4">
-            <div className="text-center space-y-2">
-              <div className="inline-flex items-center space-x-2 px-4 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-xs font-bold font-mono">
-                <Vote className="w-4 h-4" />
-                <span>OFFICIAL SECURE VOTER PORTAL</span>
-              </div>
-              <h2 className="text-3xl font-extrabold text-slate-900">Student & Member Voting Portal</h2>
-              <p className="text-xs text-slate-500 max-w-lg mx-auto">Register with your student registration number and securely cast your vote for candidates uploaded and approved by Organization Admins.</p>
+          <section className="mx-auto max-w-5xl space-y-6 py-4" aria-labelledby="voter-portal-title">
+            <div className="rounded-3xl bg-gradient-to-r from-slate-950 via-blue-950 to-slate-900 p-8 text-white shadow-xl">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-300">Session-bound voting portal</p>
+              <h1 id="voter-portal-title" className="mt-3 text-3xl font-extrabold">Your eligible elections</h1>
+              <p className="mt-2 max-w-2xl text-sm text-slate-300">Ballots are available only to signed-in members whose organization and election eligibility have been verified by the server.</p>
             </div>
 
-            {!voterRegistered ? (
-              <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm max-w-xl mx-auto space-y-6">
-                <div className="border-b border-slate-200 pb-4">
-                  <h3 className="font-bold text-slate-900 text-base">Voter Registration & Verification</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">Enter your official credentials to unlock the secure digital ballot box.</p>
-                </div>
-
-                <form onSubmit={handleVoterRegister} className="space-y-4 text-xs">
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Registration / Student Number</label>
-                    <input
-                      type="text"
-                      required
-                      value={voterRegNumber}
-                      onChange={(e) => setVoterRegNumber(e.target.value)}
-                      placeholder="e.g. CS/2024/099"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-mono font-bold"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Full Name</label>
-                    <input
-                      type="text"
-                      required
-                      value={voterFullName}
-                      onChange={(e) => setVoterFullName(e.target.value)}
-                      placeholder="e.g. Grace Mwakyusa"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Institutional Email</label>
-                    <input
-                      type="email"
-                      required
-                      value={voterEmail}
-                      onChange={(e) => setVoterEmail(e.target.value)}
-                      placeholder="e.g. grace@mwecau.ac.tz"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3"
-                    />
-                  </div>
-
-                  <div className="pt-2">
-                    <button
-                      type="submit"
-                      className="w-full py-3.5 bg-blue-900 text-white font-bold rounded-xl text-xs hover:bg-blue-800 transition shadow-sm"
-                    >
-                      Verify & Access Secure Ballot
-                    </button>
-                  </div>
-                </form>
+            {!orgAuthUser.loggedIn ? (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center space-y-3">
+                <p className="text-sm font-semibold text-amber-900">Sign in with your organization account to view eligible elections.</p>
+                <button type="button" onClick={() => setActiveTab('org-login')} className="rounded-xl bg-blue-900 px-5 py-3 text-xs font-bold text-white">Organization sign in</button>
               </div>
-            ) : !voterVoted ? (
-              <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-200 pb-4 gap-2">
-                  <div>
-                    <h3 className="font-bold text-slate-900 text-base">Active Ballot: Student Union Presidency</h3>
-                    <p className="text-xs text-slate-500">Authenticated Voter: <span className="font-bold text-slate-900">{voterFullName} ({voterRegNumber})</span></p>
-                  </div>
-                  <span className="px-3 py-1 bg-emerald-100 text-emerald-800 rounded-full font-mono font-bold text-[11px]">STATUS: ELIGIBLE TO VOTE</span>
-                </div>
-
-                <form onSubmit={handleCastVoterBallot} className="space-y-6">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {candidatesManagement.filter(c => c.approvalStatus === 'Approved' && c.candidateStatus === 'Active').map(cand => (
-                      <label
-                        key={cand.id}
-                        className={`p-6 rounded-3xl border-2 transition cursor-pointer flex flex-col justify-between space-y-4 ${
-                          voterChoiceId === cand.id ? 'border-blue-600 bg-blue-50/40 shadow-md' : 'border-slate-200 bg-slate-50/50 hover:border-slate-300'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between">
-                          <div className="flex items-center space-x-3">
-                            <div className="w-12 h-12 rounded-full bg-blue-900 text-white font-bold flex items-center justify-center text-base">
-                              {cand.fullName.charAt(0)}
-                            </div>
-                            <div>
-                              <h4 className="font-bold text-slate-900 text-sm">{cand.fullName}</h4>
-                              <p className="text-xs text-slate-500 font-mono">{cand.regNumber}</p>
-                            </div>
-                          </div>
-                          <input
-                            type="radio"
-                            name="voterChoice"
-                            value={cand.id}
-                            checked={voterChoiceId === cand.id}
-                            onChange={() => setVoterChoiceId(cand.id)}
-                            className="w-4 h-4 text-blue-600 mt-1"
-                          />
-                        </div>
-
-                        <div className="p-3 bg-white rounded-2xl border border-slate-200 text-xs space-y-1">
-                          <p className="text-slate-700 font-medium">Position: <span className="font-bold">{cand.position}</span></p>
-                          <p className="text-slate-600 italic">"{cand.slogan || 'Committed to excellence'}"</p>
-                        </div>
-                      </label>
-                    ))}
-                  </div>
-
-                  <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-800 flex items-center space-x-3">
-                    <ShieldAlert className="w-5 h-5 shrink-0" />
-                    <p>Once you cast your ballot, your vote is encrypted via AES-256 and cannot be modified or re-cast. A unique cryptographic verification receipt will be issued.</p>
-                  </div>
-
-                  <div className="flex justify-end pt-2">
-                    <button
-                      type="submit"
-                      className="px-8 py-4 bg-emerald-600 text-white font-bold rounded-xl text-xs hover:bg-emerald-700 transition shadow-sm"
-                    >
-                      Cast Secure Ballot Now
-                    </button>
-                  </div>
-                </form>
+            ) : !['VOTER', 'CANDIDATE'].includes(orgAuthUser.membershipRole) ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+                This portal is for members with an active VOTER or CANDIDATE role. Ask your organization administrator to assign the correct membership.
               </div>
             ) : (
-              <div className="bg-white p-10 rounded-3xl border border-slate-200 shadow-sm max-w-xl mx-auto text-center space-y-6">
-                <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-sm">
-                  <CheckCircle className="w-8 h-8" />
-                </div>
-                <div className="space-y-2">
-                  <h3 className="text-2xl font-extrabold text-slate-900">Vote Successfully Recorded!</h3>
-                  <p className="text-xs text-slate-500">Your encrypted ballot has been securely written to the immutable election ledger.</p>
-                </div>
-                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs font-mono space-y-1">
-                  <span className="text-slate-500 block">Cryptographic Receipt Code:</span>
-                  <span className="text-base font-bold text-blue-700">{voterReceipt}</span>
-                </div>
-                <button
-                  onClick={() => {
-                    setVoterVoted(false);
-                    setVoterChoiceId('');
-                  }}
-                  className="px-6 py-3 bg-slate-900 text-white rounded-xl font-bold text-xs hover:bg-slate-800 transition"
-                >
-                  Return to Portal / Check Results
-                </button>
+              <div className="space-y-4">
+                {tenantElectionsLoading && <p role="status" className="text-sm text-slate-500">Loading your organization's elections...</p>}
+                {tenantElectionsError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{tenantElectionsError}</p>}
+                {tenantElections.filter((election) => ['SCHEDULED', 'ACTIVE'].includes(election.status)).length === 0 && !tenantElectionsLoading && (
+                  <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+                    <h2 className="text-lg font-bold text-slate-900">No open elections</h2>
+                    <p className="mt-2 text-sm text-slate-500">There are no scheduled or active elections in this organization right now.</p>
+                  </div>
+                )}
+                {tenantElections.filter((election) => ['SCHEDULED', 'ACTIVE'].includes(election.status)).map((election) => {
+                  const ballot = voterBallots[election.id];
+                  const selections = voterBallotSelections[election.id] || {};
+                  return (
+                    <article key={election.id} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <h2 className="text-lg font-extrabold text-slate-900">{election.title}</h2>
+                          <p className="mt-1 text-xs text-slate-500">{election.description || 'Organization election'}</p>
+                          {election.endsAt && <p className="mt-2 text-[11px] text-slate-500">Voting closes: {new Date(election.endsAt).toLocaleString()}</p>}
+                        </div>
+                        <span className={election.status === 'ACTIVE' ? 'rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800' : 'rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800'}>{election.status}</span>
+                      </div>
+
+                      {!ballot ? (
+                        <button type="button" onClick={() => handleLoadVoterBallot(election.id)} disabled={voterBallotsLoadingFor === election.id} className="rounded-xl bg-blue-900 px-5 py-3 text-xs font-bold text-white disabled:opacity-60">
+                          {voterBallotsLoadingFor === election.id ? 'Checking eligibility...' : 'Load secure ballot'}
+                        </button>
+                      ) : ballot.hasVoted ? (
+                        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-2">
+                          <p className="text-sm font-bold text-emerald-900">A ballot has already been recorded for your account.</p>
+                          {voterBallotReceipts[election.id] ? (
+                            <>
+                              <p className="text-xs text-emerald-800">Your one-time submission receipt is shown below. Save it now; it is not stored in the browser.</p>
+                              <code className="block break-all rounded-lg bg-white p-3 text-xs text-slate-900">{voterBallotReceipts[election.id]}</code>
+                            </>
+                          ) : (
+                            <p className="text-xs text-emerald-800">The receipt is shown only immediately after submission and cannot be recovered later.</p>
+                          )}
+                        </div>
+                      ) : ballot.canVote ? (
+                        <form onSubmit={(event) => handleCastTenantBallot(election.id, event)} className="space-y-5">
+                          {ballot.positions.map((position: any) => (
+                            <fieldset key={position.id} className="rounded-xl border border-slate-200 p-4">
+                              <legend className="px-2 text-sm font-extrabold text-slate-900">{position.name}</legend>
+                              {position.candidates.length === 0 ? (
+                                <p className="text-xs text-amber-700">No approved candidates are available for this position.</p>
+                              ) : (
+                                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                                  {position.candidates.map((candidate: any) => (
+                                    <label key={candidate.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm transition ${selections[position.id] === candidate.id ? 'border-blue-500 bg-blue-50' : 'border-slate-200 hover:border-slate-300'}`}>
+                                      <input
+                                        type="radio"
+                                        required
+                                        name={`ballot-${election.id}-${position.id}`}
+                                        checked={selections[position.id] === candidate.id}
+                                        onChange={() => setVoterBallotSelections((current) => ({
+                                          ...current,
+                                          [election.id]: { ...(current[election.id] || {}), [position.id]: candidate.id }
+                                        }))}
+                                      />
+                                      <span className="font-semibold text-slate-800">{candidate.fullName}</span>
+                                    </label>
+                                  ))}
+                                </div>
+                              )}
+                            </fieldset>
+                          ))}
+                          <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs text-blue-900">
+                            Your selections are encrypted before storage. One ballot is allowed per eligible account for this election. The receipt confirms submission only; it does not reveal your choices.
+                          </div>
+                          {voterBallotErrors[election.id] && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">{voterBallotErrors[election.id]}</p>}
+                          <button type="submit" disabled={voterBallotBusyFor === election.id || ballot.positions.some((position: any) => !position.candidates.length)} className="rounded-xl bg-emerald-700 px-6 py-3 text-xs font-bold text-white disabled:opacity-60">
+                            {voterBallotBusyFor === election.id ? 'Encrypting and submitting...' : 'Submit encrypted ballot'}
+                          </button>
+                        </form>
+                      ) : (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                          <p className="text-sm font-bold text-amber-900">Voting is not open for this election yet.</p>
+                          <p className="mt-1 text-xs text-amber-800">The ballot will become available when the scheduled voting window begins and your eligibility is confirmed.</p>
+                        </div>
+                      )}
+
+                      {voterBallotErrors[election.id] && !ballot && <p role="alert" className="text-xs text-red-600">{voterBallotErrors[election.id]}</p>}
+                    </article>
+                  );
+                })}
+                <button type="button" onClick={handleRefreshTenantElections} disabled={tenantElectionsLoading} className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 disabled:opacity-60">Refresh elections</button>
               </div>
             )}
-          </div>
+          </section>
         )}
 
-        {/* ========================================================== */}
         {/* TAB: ORGANIZATION LOGIN (/organization/login) */}
         {/* ========================================================== */}
         {activeTab === 'org-login' && (
