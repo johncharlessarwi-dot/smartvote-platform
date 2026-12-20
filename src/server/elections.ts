@@ -345,6 +345,7 @@ router.post(
     const electionId = requestedElectionId(req);
     try {
       const result = await prisma.$transaction(async (transaction) => {
+        await transaction.$queryRaw`SELECT 1 FROM "Election" WHERE "id" = ${electionId} FOR UPDATE`;
         const election = await transaction.election.findFirst({
           where: { id: electionId, organizationId: organizationId(req) },
           select: { id: true, title: true, status: true, startsAt: true, endsAt: true },
@@ -490,6 +491,7 @@ router.post(
       }
 
       const position = await prisma.$transaction(async (transaction) => {
+        await transaction.$queryRaw`SELECT 1 FROM "Election" WHERE "id" = ${election.id} FOR UPDATE`;
         const currentUsage = await transaction.position.count({ where: { electionId: election.id } });
         if (currentUsage >= PLAN_LIMITS.FREE.positionsPerElection) {
           await recordPlanLimitBlock(transaction, { organizationId: organizationId(req), userId: userId(req), limitName: "positionsPerElection", currentUsage, maxAllowed: PLAN_LIMITS.FREE.positionsPerElection, targetType: "Position", targetId: election.id });
