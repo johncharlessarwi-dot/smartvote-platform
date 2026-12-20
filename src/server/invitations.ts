@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Router, type Request, type Response } from "express";
 import { prisma } from "./db";
+import { PLAN_LIMITS } from "../config/plans";
+import { planLimitResponse, recordPlanLimitBlock } from "./plan-limits";
 import { hashPassword, validatePasswordPolicy } from "./password";
 import { buildInvitationEmail, emailDeliveryConfigured, sendTransactionalEmail } from "./mailer";
 import {
@@ -21,7 +23,7 @@ const inviteRoles = ["ADMIN", "ELECTION_OFFICER", "AUDITOR", "VOTER", "CANDIDATE
 const INVITATION_TTL_MS = 72 * 60 * 60 * 1000;
 
 class InvitationError extends Error {
-  constructor(readonly code: "CONFLICT" | "FORBIDDEN" | "NOT_FOUND" | "EXPIRED", message: string) {
+  constructor(readonly code: "CONFLICT" | "FORBIDDEN" | "NOT_FOUND" | "EXPIRED" | "PLAN_LIMIT_EXCEEDED", message: string) {
     super(message);
   }
 }
@@ -138,6 +140,13 @@ router.patch(
       if (nextStatus !== undefined) data.status = nextStatus as "ACTIVE" | "SUSPENDED";
 
       const member = await prisma.$transaction(async (transaction) => {
+        if (nextRole === "ADMIN" || nextRole === "ELECTION_OFFICER") {
+          const currentUsage = await transaction.membership.count({ where: { organizationId: organizationId(req), status: { in: ["ACTIVE", "INVITED"] }, role: { in: ["OWNER", "ADMIN", "ELECTION_OFFICER"] } } });
+          if (existing.role !== "ADMIN" && existing.role !== "ELECTION_OFFICER" && currentUsage >= PLAN_LIMITS.FREE.adminAccountsPerOrganization) {
+            await recordPlanLimitBlock(transaction, { organizationId: organizationId(req), userId: userId(req), limitName: "adminAccountsPerOrganization", currentUsage, maxAllowed: PLAN_LIMITS.FREE.adminAccountsPerOrganization, targetType: "Membership", targetId: existing.id });
+            return { planLimit: planLimitResponse("adminAccountsPerOrganization", currentUsage, PLAN_LIMITS.FREE.adminAccountsPerOrganization) };
+          }
+        }
         const updated = await transaction.membership.update({
           where: { id: existing.id },
           data,
@@ -164,9 +173,10 @@ router.patch(
             metadata: { memberUserId: updated.user.id, role: updated.role, status: updated.status },
           },
         });
-        return updated;
+        return { member: updated };
       });
-      res.json({ member });
+      if ("planLimit" in member) { res.status(403).json(member.planLimit); return; }
+      res.json({ member: member.member });
     } catch {
       res.status(503).json({ error: "Organization membership could not be updated. Please retry." });
     }
@@ -238,6 +248,15 @@ router.post(
       const invitation = await prisma.$transaction(async (transaction) => {
         await transaction.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${organizationId(req)}), hashtext(${email}))) AS advisory_lock`;
 
+        if (role === "ADMIN" || role === "ELECTION_OFFICER") {
+          const membershipUsage = await transaction.membership.count({ where: { organizationId: organizationId(req), status: { in: ["ACTIVE", "INVITED"] }, role: { in: ["OWNER", "ADMIN", "ELECTION_OFFICER"] } } });
+          const pendingUsage = await transaction.invitation.count({ where: { organizationId: organizationId(req), status: "PENDING", role: { in: ["ADMIN", "ELECTION_OFFICER"] }, expiresAt: { gt: new Date() } } });
+          const currentUsage = membershipUsage + pendingUsage;
+          if (currentUsage >= PLAN_LIMITS.FREE.adminAccountsPerOrganization) {
+            await recordPlanLimitBlock(transaction, { organizationId: organizationId(req), userId: userId(req), limitName: "adminAccountsPerOrganization", currentUsage, maxAllowed: PLAN_LIMITS.FREE.adminAccountsPerOrganization, targetType: "Invitation" });
+            throw new InvitationError("PLAN_LIMIT_EXCEEDED", JSON.stringify(planLimitResponse("adminAccountsPerOrganization", currentUsage, PLAN_LIMITS.FREE.adminAccountsPerOrganization)));
+          }
+        }
         const existingUser = await transaction.user.findUnique({
           where: { email },
           select: { id: true, disabledAt: true },
@@ -338,6 +357,7 @@ router.post(
       });
     } catch (error) {
       if (error instanceof InvitationError) {
+        if (error.code === "PLAN_LIMIT_EXCEEDED") { res.status(403).json(JSON.parse(error.message)); return; }
         const status = error.code === "FORBIDDEN" ? 403 : error.code === "CONFLICT" ? 409 : 400;
         res.status(status).json({ error: error.message });
         return;

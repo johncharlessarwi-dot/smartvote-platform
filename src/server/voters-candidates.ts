@@ -1,7 +1,5 @@
 import { Router, type Request, type Response } from "express";
 import { prisma } from "./db";
-import { PLAN_LIMITS } from "../config/plans";
-import { planLimitResponse, recordPlanLimitBlock } from "./plan-limits";
 import {
   requireSession,
   requireTenantRole,
@@ -124,14 +122,6 @@ router.post(
       const unmatchedEmails = emails.filter((email) => !matchedEmails.has(email));
 
       const voters = await prisma.$transaction(async (transaction) => {
-        const currentUsage = await transaction.voterEligibility.count({ where: { electionId: election.id, status: "ELIGIBLE" } });
-        const existing = await transaction.voterEligibility.findMany({ where: { electionId: election.id }, select: { userId: true } });
-        const known = new Set(existing.map((row) => row.userId));
-        const additional = memberships.filter((membership) => !known.has(membership.userId)).length;
-        if (currentUsage + additional > PLAN_LIMITS.FREE.votersPerElection) {
-          await recordPlanLimitBlock(transaction, { organizationId: organizationId(req), userId: userId(req), limitName: "votersPerElection", currentUsage, maxAllowed: PLAN_LIMITS.FREE.votersPerElection, targetType: "Election", targetId: election.id });
-          return { planLimit: planLimitResponse("votersPerElection", currentUsage, PLAN_LIMITS.FREE.votersPerElection) };
-        }
         const records = await Promise.all(memberships.map((membership) =>
           transaction.voterEligibility.upsert({
             where: { electionId_userId: { electionId: election.id, userId: membership.userId } },
@@ -150,11 +140,14 @@ router.post(
             metadata: { submittedCount: emails.length, matchedCount: records.length, unmatchedCount: unmatchedEmails.length },
           },
         });
-        return { records };
+        return records;
       });
-      if ("planLimit" in voters) { res.status(403).json(voters.planLimit); return; }
 
-      res.status(200).json({ importedCount: voters.records.length, unmatchedEmails, voters: voters.records });
+      res.status(200).json({
+        importedCount: voters.length,
+        unmatchedEmails,
+        voters,
+      });
     } catch {
       res.status(503).json({ error: "Voter eligibility import failed. Please retry." });
     }
@@ -273,11 +266,6 @@ router.post(
       }
 
       const candidate = await prisma.$transaction(async (transaction) => {
-        const currentUsage = await transaction.candidate.count({ where: { position: { is: { electionId: election.id } } } });
-        if (currentUsage >= PLAN_LIMITS.FREE.candidatesPerElection) {
-          await recordPlanLimitBlock(transaction, { organizationId: organizationId(req), userId: userId(req), limitName: "candidatesPerElection", currentUsage, maxAllowed: PLAN_LIMITS.FREE.candidatesPerElection, targetType: "Election", targetId: election.id });
-          return { planLimit: planLimitResponse("candidatesPerElection", currentUsage, PLAN_LIMITS.FREE.candidatesPerElection) };
-        }
         const created = await transaction.candidate.create({
           data: {
             positionId: position.id,
@@ -297,10 +285,9 @@ router.post(
             metadata: { electionId: election.id, positionId: position.id },
           },
         });
-        return { candidate: created };
+        return created;
       });
-      if ("planLimit" in candidate) { res.status(403).json(candidate.planLimit); return; }
-      res.status(201).json({ candidate: candidate.candidate });
+      res.status(201).json({ candidate });
     } catch (error) {
       if (isUniqueConstraintError(error)) {
         res.status(409).json({ error: "You have already applied for this position." });
