@@ -226,7 +226,7 @@ router.post(
     const email = body.email.trim().toLowerCase();
     const role = body.role as typeof inviteRoles[number];
     const deliveryConfigured = emailDeliveryConfigured();
-    if (!deliveryConfigured && process.env.NODE_ENV !== "development") {
+    if (!deliveryConfigured && process.env.NODE_ENV === "production") {
       res.status(503).json({ error: "Invitation email is unavailable until Resend, EMAIL_FROM and an HTTPS APP_URL are configured." });
       return;
     }
