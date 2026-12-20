@@ -69,6 +69,36 @@ export function buildVerificationEmail(to: string, token: string): Transactional
 }
 
 
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character]!);
+}
+
+export function buildInvitationEmail(
+  to: string,
+  token: string,
+  organizationName: string,
+  role: string,
+): TransactionalEmail {
+  const base = new URL(process.env.APP_URL!);
+  const invitationUrl = new URL("/", base);
+  invitationUrl.searchParams.set("acceptInvitation", token);
+  const safeOrganizationName = escapeHtml(organizationName);
+  const safeRole = escapeHtml(role.replaceAll("_", " ").toLowerCase());
+
+  return {
+    to,
+    subject: `You have been invited to ${organizationName} on SmartVote`,
+    html: `<p>You have been invited to join <strong>${safeOrganizationName}</strong> on SmartVote as ${safeRole}.</p><p>Use the secure link below to accept your invitation. It expires in 72 hours and can only be used once.</p><p><a href="${invitationUrl.toString()}">Accept invitation</a></p><p>If you were not expecting this invitation, you can ignore this email.</p>`,
+    text: `You have been invited to join ${organizationName} on SmartVote as ${role.replaceAll("_", " ").toLowerCase()}. Accept your one-time invitation within 72 hours: ${invitationUrl.toString()} If you were not expecting this invitation, ignore this email.`,
+  };
+}
+
 export function buildPasswordResetEmail(to: string, token: string): TransactionalEmail {
   const base = new URL(process.env.APP_URL!);
   const resetUrl = new URL("/", base);
