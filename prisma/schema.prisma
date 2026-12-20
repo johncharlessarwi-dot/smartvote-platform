@@ -1,0 +1,275 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OrganizationType {
+  UNIVERSITY
+  COMPANY
+  NGO
+  OTHER
+}
+
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum MembershipRole {
+  OWNER
+  ADMIN
+  ELECTION_OFFICER
+  AUDITOR
+  VOTER
+  CANDIDATE
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
+enum ElectionStatus {
+  DRAFT
+  SCHEDULED
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+enum CandidateStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum EligibilityStatus {
+  ELIGIBLE
+  SUSPENDED
+  REVOKED
+}
+
+enum SubscriptionPlan {
+  FREE
+  STARTER
+  GROWTH
+  ENTERPRISE
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+}
+
+model Organization {
+  id          String             @id @default(cuid())
+  name        String
+  slug        String             @unique
+  type        OrganizationType
+  status      OrganizationStatus @default(ACTIVE)
+  contactEmail String
+  logoUrl     String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  memberships Membership[]
+  elections   Election[]
+  auditLogs   AuditLog[]
+  subscription Subscription?
+}
+
+model User {
+  id              String       @id @default(cuid())
+  fullName        String
+  email           String       @unique
+  passwordHash    String
+  emailVerifiedAt DateTime?
+  disabledAt      DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  memberships     Membership[]
+  sessions        Session[]
+  candidates      Candidate[]
+  eligibilities   VoterEligibility[]
+  participations  VoterParticipation[]
+  auditLogs       AuditLog[]
+}
+
+model Membership {
+  id             String           @id @default(cuid())
+  userId         String
+  organizationId String
+  role           MembershipRole
+  status         MembershipStatus @default(ACTIVE)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+  @@index([organizationId, status, role])
+  @@index([userId, status])
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  lastSeenAt DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+}
+
+model Election {
+  id             String         @id @default(cuid())
+  organizationId String
+  title          String
+  description    String?
+  status         ElectionStatus @default(DRAFT)
+  startsAt       DateTime?
+  endsAt         DateTime?
+  createdById    String
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  positions      Position[]
+  eligibilities  VoterEligibility[]
+  participations VoterParticipation[]
+  ballots        Ballot[]
+
+  @@index([organizationId, status])
+  @@index([startsAt, endsAt])
+}
+
+model Position {
+  id          String   @id @default(cuid())
+  electionId  String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+
+  election    Election    @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  candidates  Candidate[]
+
+  @@unique([electionId, name])
+  @@index([electionId])
+}
+
+model Candidate {
+  id          String          @id @default(cuid())
+  positionId  String
+  userId      String
+  manifesto   String?
+  status      CandidateStatus @default(PENDING)
+  reviewedAt  DateTime?
+  reviewedById String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  position    Position @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([positionId, userId])
+  @@index([positionId, status])
+  @@index([userId])
+}
+
+model VoterEligibility {
+  id         String           @id @default(cuid())
+  electionId String
+  userId     String
+  status     EligibilityStatus @default(ELIGIBLE)
+  createdAt  DateTime         @default(now())
+
+  election   Election @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([electionId, userId])
+  @@index([userId, status])
+}
+
+model VoterParticipation {
+  id          String   @id @default(cuid())
+  electionId  String
+  userId      String
+  receiptHash String   @unique
+  participatedAt DateTime @default(now())
+
+  election    Election @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([electionId, userId])
+  @@index([electionId, participatedAt])
+}
+
+model Ballot {
+  id              String   @id @default(cuid())
+  electionId      String
+  encryptedPayload String
+  integrityDigest String
+  castAt          DateTime @default(now())
+
+  // Deliberately has no voter/user/candidate foreign key. Ballot secrecy
+  // requires independent cryptographic design and external review.
+  election        Election @relation(fields: [electionId], references: [id], onDelete: Cascade)
+
+  @@index([electionId, castAt])
+}
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  organizationId String?
+  userId         String?
+  action         String
+  targetType     String?
+  targetId       String?
+  metadata       Json?
+  createdAt      DateTime @default(now())
+
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  user           User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+}
+
+model RateLimitBucket {
+  keyHash   String   @id
+  count     Int      @default(0)
+  resetAt   DateTime
+  updatedAt DateTime @updatedAt
+
+  @@index([resetAt])
+}
+
+model Subscription {
+  id             String             @id @default(cuid())
+  organizationId String             @unique
+  plan           SubscriptionPlan   @default(FREE)
+  status         SubscriptionStatus @default(TRIALING)
+  currentPeriodEnd DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
