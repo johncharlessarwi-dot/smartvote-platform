@@ -124,6 +124,7 @@ router.post(
       const unmatchedEmails = emails.filter((email) => !matchedEmails.has(email));
 
       const voters = await prisma.$transaction(async (transaction) => {
+        await transaction.$queryRaw`SELECT 1 FROM "Election" WHERE "id" = ${election.id} FOR UPDATE`;
         const currentUsage = await transaction.voterEligibility.count({ where: { electionId: election.id } });
         const existing = await transaction.voterEligibility.findMany({ where: { electionId: election.id }, select: { userId: true } });
         const known = new Set(existing.map((row) => row.userId));
@@ -272,6 +273,7 @@ router.post(
       }
 
       const candidate = await prisma.$transaction(async (transaction) => {
+        await transaction.$queryRaw`SELECT 1 FROM "Election" WHERE "id" = ${election.id} FOR UPDATE`;
         const currentUsage = await transaction.candidate.count({ where: { position: { is: { electionId: election.id } } } });
         if (currentUsage >= PLAN_LIMITS.FREE.candidatesPerElection) {
           await recordPlanLimitBlock(transaction, { organizationId: organizationId(req), userId: userId(req), limitName: "candidatesPerElection", currentUsage, maxAllowed: PLAN_LIMITS.FREE.candidatesPerElection, targetType: "Election", targetId: election.id });
