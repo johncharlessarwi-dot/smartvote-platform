@@ -674,7 +674,7 @@ export default function App() {
     window.history.replaceState({}, document.title, currentUrl.pathname + currentUrl.search + currentUrl.hash);
     setPendingEmailVerificationToken(verificationToken);
     setActiveTab('org-login');
-  }, []);;
+  }, []);
 
   useEffect(() => {
     if (import.meta.env.DEV) {
