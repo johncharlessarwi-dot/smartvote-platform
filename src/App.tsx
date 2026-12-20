@@ -288,10 +288,39 @@ export default function App() {
   };
 
   useEffect(() => {
-    fetch('/api/results/live/el-1')
-      .then(res => res.json())
-      .then(d => setLiveData(d))
-      .catch(e => console.error(e));
+    if (import.meta.env.DEV) {
+      fetch('/api/results/live/el-1')
+        .then(res => res.json())
+        .then(d => setLiveData(d))
+        .catch(e => console.error(e));
+    }
+
+    fetch('/api/auth/me', { credentials: 'include' })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const result = await response.json();
+        const membership = result.memberships?.[0];
+        if (!membership) return;
+        const roleMap: Record<string, 'SUPER_ADMIN' | 'ORGANIZATION_ADMIN' | 'ORGANIZATION_MANAGER' | 'ELECTION_OFFICER' | 'VIEWER'> = {
+          OWNER: 'ORGANIZATION_ADMIN',
+          ADMIN: 'ORGANIZATION_ADMIN',
+          ELECTION_OFFICER: 'ELECTION_OFFICER',
+          AUDITOR: 'VIEWER',
+          VOTER: 'VIEWER',
+          CANDIDATE: 'VIEWER'
+        };
+        setOrgAuthUser({
+          loggedIn: true,
+          orgId: membership.organization.id,
+          orgName: membership.organization.name,
+          username: result.user.fullName,
+          role: roleMap[membership.role] || 'VIEWER',
+          email: result.user.email,
+          token: ''
+        });
+        setActiveTab('tenant-home');
+      })
+      .catch(() => undefined);
   }, []);
 
   // Handler to create organization with Super Admin checks
@@ -626,6 +655,7 @@ export default function App() {
           </div>
 
           <div className="flex items-center space-x-3">
+            {import.meta.env.DEV && (
             <div className="hidden md:flex items-center space-x-1 bg-slate-100 p-1 rounded-xl text-xs font-medium border border-slate-200">
               <button
                 onClick={() => { setCurrentRole('super-admin'); setActiveTab('org-management'); }}
@@ -646,6 +676,7 @@ export default function App() {
                 Preview: Candidate Campaign Site
               </button>
             </div>
+            )}
 
             <div className="flex items-center space-x-2 pl-3 border-l border-slate-200">
               <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
@@ -656,6 +687,7 @@ export default function App() {
       </header>
 
       {/* Navigation Sub-Bar */}
+      {import.meta.env.DEV && (
       <nav aria-label="Election workspace" className="bg-slate-900 text-white border-b border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap gap-1 py-2.5 text-xs font-semibold">
           <button
@@ -749,9 +781,34 @@ export default function App() {
           </button>
         </div>
       </nav>
+      )}
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-8">
+
+        {activeTab === 'tenant-home' && orgAuthUser.loggedIn && (
+          <section className="max-w-4xl mx-auto space-y-6 animate-fadeIn" aria-labelledby="tenant-home-title">
+            <div className="rounded-3xl bg-gradient-to-r from-slate-950 via-blue-950 to-slate-900 p-8 text-white shadow-xl">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-200">Verified organization workspace</p>
+              <h1 id="tenant-home-title" className="mt-3 text-3xl font-extrabold">{orgAuthUser.orgName}</h1>
+              <p className="mt-2 text-sm text-slate-300">Signed in as {orgAuthUser.username} · {orgAuthUser.role.replaceAll('_', ' ')}</p>
+              <p className="mt-5 inline-flex rounded-full border border-amber-300/40 bg-amber-300/10 px-3 py-1 text-xs font-bold text-amber-200">Core election modules are still in development</p>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6">
+                <h2 className="font-bold text-slate-900">Organization identity</h2>
+                <p className="mt-2 text-sm text-slate-600">Your session and membership were verified by the SmartVote API. The organization role is assigned by the database, not by the browser.</p>
+              </div>
+              <div className="rounded-2xl border border-slate-200 bg-white p-6">
+                <h2 className="font-bold text-slate-900">Election operations</h2>
+                <p className="mt-2 text-sm text-slate-600">Election setup, voter eligibility, candidate review, ballot casting and result publication remain disabled until their persistent workflows and security reviews are complete.</p>
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button onClick={handleOrgLogout} className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white hover:bg-slate-700">Sign out securely</button>
+            </div>
+          </section>
+        )}
 
         {/* ========================================================== */}
         {/* TAB X: CANDIDATE PORTAL (Registration & Photo Upload) */}
