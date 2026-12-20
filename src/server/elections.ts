@@ -51,6 +51,10 @@ router.get("/tenant/elections", requireSession, async (req: AuthenticatedRequest
         endsAt: true,
         createdAt: true,
         updatedAt: true,
+        positions: {
+          orderBy: { createdAt: "asc" },
+          select: { id: true, name: true },
+        },
         _count: { select: { positions: true } },
       },
     });
