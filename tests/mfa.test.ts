@@ -38,6 +38,6 @@ test("recovery codes are unique and hashed independent of display separators", (
   const codes = generateRecoveryCodes();
   assert.equal(codes.length, 10);
   assert.equal(new Set(codes).size, 10);
-  assert.ok(codes.every((code) => /^[A-F0-9]{4}(?:-[A-F0-9]{4}){3}$/.test(code)));
+  assert.ok(codes.every((code) => /^[A-F0-9]{4}(?:-[A-F0-9]{4}){4}$/.test(code)));
   assert.equal(hashRecoveryCode(codes[0]), hashRecoveryCode(codes[0].replaceAll("-", "")));
 });
