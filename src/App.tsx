@@ -17,8 +17,8 @@ import {
 import { ArchitectureData } from './types';
 
 export default function App() {
-  const [currentRole, setCurrentRole] = useState<'super-admin' | 'org-admin' | 'candidate' | 'voter' | 'register'>('super-admin');
-  const [activeTab, setActiveTab] = useState<string>('candidate-profile');
+  const [currentRole, setCurrentRole] = useState<'super-admin' | 'org-admin' | 'candidate' | 'voter' | 'register'>('voter');
+  const [activeTab, setActiveTab] = useState<string>('org-login');
   const [data, setData] = useState<ArchitectureData | null>(null);
   const [loading, setLoading] = useState(false);
   const [votingSubmitted, setVotingSubmitted] = useState(false);
@@ -47,43 +47,25 @@ export default function App() {
     email: string;
     token: string;
   }>({
-    loggedIn: true,
-    orgId: 'org-1',
-    orgName: 'Mwenge Catholic University',
-    username: 'admin_mwecau',
-    role: 'ORGANIZATION_ADMIN',
-    email: 'admin@mwecau.ac.tz',
-    token: 'jwt_secure_auth_token_998418'
+    loggedIn: false,
+    orgId: '',
+    orgName: '',
+    username: '',
+    role: 'VIEWER',
+    email: '',
+    token: ''
   });
 
-  const [orgLoginEmail, setOrgLoginEmail] = useState('admin@mwecau.ac.tz');
-  const [orgLoginPassword, setOrgLoginPassword] = useState('securePass123!');
+  const [orgLoginEmail, setOrgLoginEmail] = useState('');
+  const [orgLoginPassword, setOrgLoginPassword] = useState('');
   const [orgLoginRole, setOrgLoginRole] = useState<'ORGANIZATION_ADMIN' | 'ORGANIZATION_MANAGER' | 'ELECTION_OFFICER' | 'VIEWER'>('ORGANIZATION_ADMIN');
   const [orgLoginOrgId, setOrgLoginOrgId] = useState('org-1');
   const [orgDashboardSubTab, setOrgDashboardSubTab] = useState<'overview' | 'elections' | 'candidates' | 'voters' | 'campaigns' | 'reports' | 'notifications' | 'audit-logs' | 'settings'>('overview');
 
   const handleOrgLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    const targetOrg = adminOrgs.find(o => o.id === orgLoginOrgId) || adminOrgs[0];
-    if (targetOrg.status === 'SUSPENDED' || targetOrg.status === 'ARCHIVED') {
-      alert(`Access denied: Organization "${targetOrg.name}" is currently ${targetOrg.status}. Please contact Super Admin.`);
-      return;
-    }
-    setOrgAuthUser({
-      loggedIn: true,
-      orgId: targetOrg.id,
-      orgName: targetOrg.name,
-      username: orgLoginEmail.split('@')[0],
-      role: orgLoginRole,
-      email: orgLoginEmail,
-      token: 'jwt_tenant_' + Math.random().toString(36).substring(2, 15)
-    });
-    setAuditLogsList([
-      { id: "log-" + (auditLogsList.length + 1), userId: orgLoginEmail, organizationId: targetOrg.id, action: "ORGANIZATION_LOGIN", description: `Authenticated into organization ${targetOrg.name} with role ${orgLoginRole}`, ip: "127.0.0.1", timestamp: new Date().toISOString().replace('T', ' ').substring(0, 16) },
-      ...auditLogsList
-    ]);
-    setActiveTab('org-dashboard');
-    alert(`Successfully signed in to ${targetOrg.name} dashboard as ${orgLoginRole}. Tenant isolation active.`);
+    // Fail closed until real server-side authentication and tenant membership exist.
+    alert('Organization sign-in is unavailable in this prototype. No session was created. Configure server-side authentication before enabling organization access.');
   };
 
   const handleOrgLogout = () => {
@@ -603,25 +585,25 @@ export default function App() {
                 onClick={() => { setCurrentRole('super-admin'); setActiveTab('org-management'); }}
                 className={`px-3 py-1.5 rounded-lg transition ${currentRole === 'super-admin' ? 'bg-white text-slate-900 shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900'}`}
               >
-                Super Admin
+                Preview: Super Admin
               </button>
               <button
                 onClick={() => { setCurrentRole('org-admin'); setActiveTab('candidate-management'); }}
                 className={`px-3 py-1.5 rounded-lg transition ${currentRole === 'org-admin' ? 'bg-white text-slate-900 shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900'}`}
               >
-                Org Admin
+                Preview: Org Admin
               </button>
               <button
                 onClick={() => { setCurrentRole('candidate'); setActiveTab('candidate-profile'); }}
                 className={`px-3 py-1.5 rounded-lg transition ${currentRole === 'candidate' ? 'bg-white text-slate-900 shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900'}`}
               >
-                Candidate Campaign Site
+                Preview: Candidate Campaign Site
               </button>
             </div>
 
             <div className="flex items-center space-x-2 pl-3 border-l border-slate-200">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span className="text-xs font-bold text-slate-700">System Secure</span>
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+              <span className="text-xs font-bold text-amber-700">DEMO MODE · NOT FOR LIVE ELECTIONS</span>
             </div>
           </div>
         </div>
