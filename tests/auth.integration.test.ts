@@ -19,6 +19,7 @@ test("database-backed login is tenant-scoped, rejects cross-tenant access and re
   let organizationId = "";
   let outsiderOrganizationId = "";
   let userId = "";
+  const previousAppOrigin = process.env.APP_ORIGIN;
 
   try {
     const organization = await prisma.organization.create({
@@ -71,6 +72,7 @@ test("database-backed login is tenant-scoped, rejects cross-tenant access and re
     const address = server.address();
     assert.ok(address && typeof address !== "string");
     const origin = `http://127.0.0.1:${address.port}`;
+    process.env.APP_ORIGIN = origin;
     const baseUrl = origin;
 
     const missingOrigin = await fetch(`${baseUrl}/api/auth/login`, {
@@ -150,5 +152,7 @@ test("database-backed login is tenant-scoped, rejects cross-tenant access and re
       await prisma.user.deleteMany({ where: { id: userId } });
     }
     await prisma.$disconnect();
+    if (previousAppOrigin === undefined) delete process.env.APP_ORIGIN;
+    else process.env.APP_ORIGIN = previousAppOrigin;
   }
 });
