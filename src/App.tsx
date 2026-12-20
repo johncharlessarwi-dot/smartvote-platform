@@ -99,7 +99,7 @@ export default function App() {
         email: result.user.email,
       });
       setSelectedOrgContext(result.organization.id);
-      setActiveTab('org-dashboard');
+      setActiveTab('tenant-home');
     } catch (error) {
       setOrgLoginError(error instanceof Error ? error.message : 'Sign-in failed. Please try again.');
     } finally {
