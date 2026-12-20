@@ -1110,6 +1110,83 @@ export default function App() {
                         </form>
                       )}
                       {tenantPositionErrors[election.id] && <p role="alert" className="mt-2 text-xs text-red-600">{tenantPositionErrors[election.id]}</p>}
+
+                      {canManageTenantElections && election.status === 'DRAFT' && (
+                        <form onSubmit={(event) => handleImportTenantVoters(election.id, event)} className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+                          <label className="block text-xs font-bold text-slate-700">Import eligible voter emails</label>
+                          <textarea
+                            rows={3}
+                            value={tenantVoterImportText[election.id] || ''}
+                            onChange={(event) => setTenantVoterImportText((current) => ({ ...current, [election.id]: event.target.value }))}
+                            placeholder="One email per line, or separate with commas"
+                            className="w-full rounded-lg border border-slate-200 bg-white p-3 text-sm"
+                          />
+                          <div className="flex justify-end">
+                            <button type="submit" disabled={tenantVoterImportingFor === election.id} className="rounded-lg bg-slate-800 px-4 py-2 text-xs font-bold text-white disabled:opacity-60">
+                              {tenantVoterImportingFor === election.id ? 'Importing...' : 'Import up to 500 voters'}
+                            </button>
+                          </div>
+                          {tenantVoterImportResult[election.id] && <p className="text-xs text-emerald-700">{tenantVoterImportResult[election.id]}</p>}
+                          {tenantVoterImportError[election.id] && <p role="alert" className="text-xs text-red-600">{tenantVoterImportError[election.id]}</p>}
+                        </form>
+                      )}
+
+                      {canApplyAsCandidate && election.status === 'DRAFT' && election.positions?.length > 0 && (
+                        <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50/50 p-4 space-y-3">
+                          <p className="text-xs font-bold text-blue-900">Candidate applications</p>
+                          {election.positions.map((position: any) => {
+                            const key = `${election.id}:${position.id}`;
+                            return (
+                              <form key={position.id} onSubmit={(event) => handleApplyForTenantPosition(election.id, position.id, event)} className="rounded-lg bg-white p-3 space-y-2">
+                                <label className="block text-sm font-bold text-slate-800">Apply for {position.name}</label>
+                                <textarea
+                                  rows={2}
+                                  maxLength={3000}
+                                  value={tenantCandidateApplications[key] || ''}
+                                  onChange={(event) => setTenantCandidateApplications((current) => ({ ...current, [key]: event.target.value }))}
+                                  placeholder="Your manifesto (up to 3,000 characters)"
+                                  className="w-full rounded-lg border border-slate-200 p-2 text-sm"
+                                />
+                                <div className="flex justify-end">
+                                  <button type="submit" className="rounded-lg bg-blue-900 px-4 py-2 text-xs font-bold text-white">Submit application</button>
+                                </div>
+                                {tenantCandidateMessages[key] && <p className="text-xs text-emerald-700">{tenantCandidateMessages[key]}</p>}
+                                {tenantCandidateErrors[key] && <p role="alert" className="text-xs text-red-600">{tenantCandidateErrors[key]}</p>}
+                              </form>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {canManageTenantElections && (
+                        <div className="mt-4 border-t border-slate-100 pt-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-slate-700">Candidate applications</p>
+                            <button type="button" onClick={() => handleLoadTenantCandidates(election.id)} disabled={tenantCandidatesLoadingFor === election.id} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-60">
+                              {tenantCandidatesLoadingFor === election.id ? 'Loading...' : 'Load applications'}
+                            </button>
+                          </div>
+                          {tenantCandidateErrors[election.id] && <p role="alert" className="mt-2 text-xs text-red-600">{tenantCandidateErrors[election.id]}</p>}
+                          {(tenantCandidates[election.id] || []).map((candidate) => (
+                            <div key={candidate.id} className="mt-3 rounded-lg border border-slate-200 p-3">
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div>
+                                  <p className="text-sm font-bold text-slate-800">{candidate.user.fullName} · {candidate.position.name}</p>
+                                  <p className="text-xs text-slate-500">{candidate.user.email}</p>
+                                  {candidate.manifesto && <p className="mt-2 text-sm text-slate-600">{candidate.manifesto}</p>}
+                                </div>
+                                <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600">{candidate.status}</span>
+                              </div>
+                              {candidate.status === 'PENDING' && election.status === 'DRAFT' && (
+                                <div className="mt-3 flex justify-end gap-2">
+                                  <button type="button" onClick={() => handleReviewTenantCandidate(election.id, candidate.id, 'REJECTED')} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700">Reject</button>
+                                  <button type="button" onClick={() => handleReviewTenantCandidate(election.id, candidate.id, 'APPROVED')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white">Approve</button>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </article>
                   ))}
                 </div>
