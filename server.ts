@@ -12,6 +12,7 @@ import { invitationRouter } from "./src/server/invitations";
 import { onboardingRouter } from "./src/server/onboarding";
 import { organizationRouter } from "./src/server/organization";
 import { accountRecoveryRouter } from "./src/server/account-recovery";
+import { mfaRouter } from "./src/server/mfa-router";
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -120,10 +121,11 @@ app.use("/api", invitationRouter);
 app.use("/api", onboardingRouter);
 app.use("/api", organizationRouter);
 app.use("/api", accountRecoveryRouter);
+app.use("/api", mfaRouter);
 
 // Legacy mock APIs are intentionally unavailable in production. Only endpoints
-// backed by database-backed identity, tenant context, election lifecycle,
-// eligibility, nominations and encrypted ballot submission are exposed.
+// backed by database-backed identity, tenant context and draft election
+// management are exposed until each remaining SaaS module is implemented.
 const productionApiAllowlist = new Set([
   "/architecture",
   "/auth/login",
@@ -137,6 +139,10 @@ const productionApiAllowlist = new Set([
   "/tenant/organization",
   "/auth/password-reset/request",
   "/auth/password-reset/confirm",
+  "/auth/mfa/status",
+  "/auth/mfa/setup",
+  "/auth/mfa/enable",
+  "/auth/mfa/disable",
 ]);
 app.use("/api", (req, res, next) => {
   const isTenantElectionApi = req.path === "/tenant/elections" || req.path.startsWith("/tenant/elections/");
