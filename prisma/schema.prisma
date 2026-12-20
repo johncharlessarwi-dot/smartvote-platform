@@ -105,6 +105,8 @@ model User {
   passwordHash    String
   emailVerifiedAt DateTime?
   disabledAt      DateTime?
+  mfaEnabled      Boolean  @default(false)
+  mfaSecretEncrypted String?
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
@@ -120,6 +122,7 @@ model User {
   acceptedInvitations Invitation[] @relation("InvitationAccepter")
   emailVerificationToken  EmailVerificationToken?
   passwordResetToken      PasswordResetToken?
+  mfaRecoveryCodes         MfaRecoveryCode[]
 }
 
 model Membership {
@@ -342,4 +345,17 @@ model PasswordResetToken {
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+
+model MfaRecoveryCode {
+  id        String   @id @default(cuid())
+  userId    String
+  codeHash  String   @unique
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, usedAt])
 }
