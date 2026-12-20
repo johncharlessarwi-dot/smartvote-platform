@@ -119,7 +119,7 @@ router.post("/organizations/register", requireTrustedOrigin, async (req: Request
         data: { userId: user.id, organizationId: organization.id, role: "OWNER", status: "ACTIVE" },
       });
       await transaction.subscription.create({
-        data: { organizationId: organization.id, plan: "FREE", status: "TRIALING" },
+        data: { organizationId: organization.id, plan: "FREE", status: "ACTIVE" },
       });
       await transaction.emailVerificationToken.create({
         data: { userId: user.id, tokenHash, expiresAt: new Date(Date.now() + VERIFICATION_TTL_MS) },
