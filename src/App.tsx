@@ -715,6 +715,7 @@ export default function App() {
   };
 
   const canManageTenantElections = ['OWNER', 'ADMIN', 'ELECTION_OFFICER'].includes(orgAuthUser.membershipRole);
+  const canViewTenantResults = ['OWNER', 'ADMIN', 'ELECTION_OFFICER', 'AUDITOR'].includes(orgAuthUser.membershipRole);
   const canApplyAsCandidate = ['VOTER', 'CANDIDATE'].includes(orgAuthUser.membershipRole);
 
   const handleImportTenantVoters = async (electionId: string, e: React.FormEvent) => {
@@ -1812,16 +1813,19 @@ export default function App() {
               </div>
               <div className="rounded-2xl border border-slate-200 bg-white p-6">
                 <h2 className="font-bold text-slate-900">Election operations</h2>
-                <p className="mt-2 text-sm text-slate-600">Create and manage draft elections inside this organization. Ballot casting, tallying, verified result publication and election activation remain disabled pending their security-reviewed workflows.</p>
+                <p className="mt-2 text-sm text-slate-600">Create, launch and manage elections inside this organization. Eligible members can cast one encrypted ballot, and authorized staff can view integrity-checked aggregate results after an election completes.</p>
               </div>
             </div>
             <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5" aria-labelledby="tenant-elections-title">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 id="tenant-elections-title" className="text-xl font-extrabold text-slate-900">Organization elections</h2>
-                  <p className="mt-1 text-sm text-slate-500">Draft elections are isolated to this verified organization.</p>
+                  <p className="mt-1 text-sm text-slate-500">Elections, voter eligibility, candidate review, encrypted ballot submission and post-election aggregate results are scoped to this organization.</p>
                 </div>
-                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">{tenantElections.length} total</span>
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={handleRefreshTenantElections} disabled={tenantElectionsLoading} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-60">{tenantElectionsLoading ? 'Refreshing...' : 'Refresh'}</button>
+                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">{tenantElections.length} total</span>
+                </div>
               </div>
 
               {canManageTenantElections && (
@@ -1882,6 +1886,43 @@ export default function App() {
                         <div className="mt-3 flex flex-wrap gap-2">
                           {election.positions.map((position: any) => (
                             <span key={position.id} className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">{position.name}</span>
+                          ))}
+                        </div>
+                      )}
+                      {(canManageTenantElections && election.status === 'DRAFT') || (canViewTenantResults && election.status === 'COMPLETED') ? (
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          {canManageTenantElections && election.status === 'DRAFT' && (
+                            <button type="button" onClick={() => handleLaunchTenantElection(election.id)} disabled={tenantElectionLaunchBusyFor === election.id} className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-60">
+                              {tenantElectionLaunchBusyFor === election.id ? 'Launching...' : 'Launch election'}
+                            </button>
+                          )}
+                          {canViewTenantResults && election.status === 'COMPLETED' && (
+                            <button type="button" onClick={() => handleLoadTenantResults(election.id)} disabled={tenantElectionResultsLoadingFor === election.id} className="rounded-lg border border-blue-200 px-4 py-2 text-xs font-bold text-blue-800 disabled:opacity-60">
+                              {tenantElectionResultsLoadingFor === election.id ? 'Verifying...' : 'View verified results'}
+                            </button>
+                          )}
+                        </div>
+                      ) : null}
+                      {tenantElectionActionMessages[election.id] && <p role="status" className="mt-2 text-xs text-emerald-700">{tenantElectionActionMessages[election.id]}</p>}
+                      {tenantElectionActionErrors[election.id] && <p role="alert" className="mt-2 text-xs text-red-600">{tenantElectionActionErrors[election.id]}</p>}
+                      {tenantElectionResults[election.id] && (
+                        <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="text-sm font-extrabold text-slate-900">Verified aggregate results</h4>
+                            <span className="text-xs font-bold text-emerald-800">Integrity verified · {tenantElectionResults[election.id].totalBallots} ballots</span>
+                          </div>
+                          {tenantElectionResults[election.id].results.map((position: any) => (
+                            <div key={position.positionId} className="rounded-lg bg-white p-3">
+                              <p className="text-xs font-bold text-slate-800">{position.positionName} · {position.totalVotes} votes</p>
+                              <div className="mt-2 space-y-2">
+                                {position.candidates.map((candidate: any) => (
+                                  <div key={candidate.candidateId} className="flex items-center justify-between gap-3 text-xs">
+                                    <span className="font-medium text-slate-700">{candidate.candidateName}</span>
+                                    <span className="font-mono font-bold text-slate-900">{candidate.votes} · {candidate.percentage}%</span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
                           ))}
                         </div>
                       )}
