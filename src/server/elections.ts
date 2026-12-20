@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { prisma } from "./db";
 import { PLAN_LIMITS } from "../config/plans";
-import { planLimitResponse, recordPlanLimitBlock } from "./plan-limits";
+import { planLimitResponse, recordPlanLimitBlock, wouldExceedPlanLimit } from "./plan-limits";
 import {
   requireSession,
   requireTenantRole,
@@ -143,7 +143,7 @@ router.post(
         await transaction.$queryRaw`SELECT 1 FROM "Organization" WHERE "id" = ${organizationId(req)} FOR UPDATE`;
         const now = new Date();
         const monthlyUsage = await transaction.election.count({ where: { organizationId: organizationId(req), createdAt: { gte: new Date(now.getFullYear(), now.getMonth(), 1), lt: new Date(now.getFullYear(), now.getMonth() + 1, 1) } } });
-        if (monthlyUsage >= PLAN_LIMITS.FREE.electionsPerCalendarMonth) {
+        if (wouldExceedPlanLimit("electionsPerCalendarMonth", monthlyUsage)) {
           await recordPlanLimitBlock(transaction, { organizationId: organizationId(req), userId: userId(req), limitName: "electionsPerCalendarMonth", currentUsage: monthlyUsage, maxAllowed: PLAN_LIMITS.FREE.electionsPerCalendarMonth, targetType: "Election" });
           return { planLimit: planLimitResponse("electionsPerCalendarMonth", monthlyUsage, PLAN_LIMITS.FREE.electionsPerCalendarMonth) };
         }
@@ -358,7 +358,7 @@ router.post(
         }
 
         const activeCount = await transaction.election.count({ where: { organizationId: organizationId(req), status: { in: ["ACTIVE", "SCHEDULED"] }, id: { not: election.id }, startsAt: { lt: election.endsAt }, endsAt: { gt: election.startsAt } } });
-        if (activeCount >= PLAN_LIMITS.FREE.activeElections) {
+        if (wouldExceedPlanLimit("activeElections", activeCount)) {
           await recordPlanLimitBlock(transaction, { organizationId: organizationId(req), userId: userId(req), limitName: "activeElections", currentUsage: activeCount, maxAllowed: PLAN_LIMITS.FREE.activeElections, targetType: "Election", targetId: election.id });
           return { planLimit: planLimitResponse("activeElections", activeCount, PLAN_LIMITS.FREE.activeElections) };
         }
@@ -493,7 +493,7 @@ router.post(
       const position = await prisma.$transaction(async (transaction) => {
         await transaction.$queryRaw`SELECT 1 FROM "Election" WHERE "id" = ${election.id} FOR UPDATE`;
         const currentUsage = await transaction.position.count({ where: { electionId: election.id } });
-        if (currentUsage >= PLAN_LIMITS.FREE.positionsPerElection) {
+        if (wouldExceedPlanLimit("positionsPerElection", currentUsage)) {
           await recordPlanLimitBlock(transaction, { organizationId: organizationId(req), userId: userId(req), limitName: "positionsPerElection", currentUsage, maxAllowed: PLAN_LIMITS.FREE.positionsPerElection, targetType: "Position", targetId: election.id });
           return { planLimit: planLimitResponse("positionsPerElection", currentUsage, PLAN_LIMITS.FREE.positionsPerElection) };
         }
