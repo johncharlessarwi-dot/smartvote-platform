@@ -10,6 +10,7 @@ import { voterCandidateRouter } from "./src/server/voters-candidates";
 import { invitationRouter } from "./src/server/invitations";
 import { onboardingRouter } from "./src/server/onboarding";
 import { organizationRouter } from "./src/server/organization";
+import { accountRecoveryRouter } from "./src/server/account-recovery";
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -116,6 +117,7 @@ app.use("/api", voterCandidateRouter);
 app.use("/api", invitationRouter);
 app.use("/api", onboardingRouter);
 app.use("/api", organizationRouter);
+app.use("/api", accountRecoveryRouter);
 
 // Legacy mock APIs are intentionally unavailable in production. Only endpoints
 // backed by database-backed identity, tenant context and draft election
@@ -131,6 +133,8 @@ const productionApiAllowlist = new Set([
   "/auth/verify-email",
   "/auth/verification/resend",
   "/tenant/organization",
+  "/auth/password-reset/request",
+  "/auth/password-reset/confirm",
 ]);
 app.use("/api", (req, res, next) => {
   const isTenantElectionApi = req.path === "/tenant/elections" || req.path.startsWith("/tenant/elections/");
