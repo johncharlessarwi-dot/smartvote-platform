@@ -132,7 +132,7 @@ export function totpProvisioningUri(email: string, secret: string): string {
 
 export function generateRecoveryCodes(): string[] {
   return Array.from({ length: 10 }, () => {
-    const value = randomBytes(8).toString("hex").toUpperCase();
+    const value = randomBytes(10).toString("hex").toUpperCase();
     return value.match(/.{4}/g)!.join("-");
   });
 }
@@ -190,7 +190,7 @@ export async function verifyMfaCodeForUser(
   }
 
   const normalized = code.toUpperCase().replace(/[-\s]/g, "");
-  if (!/^[A-F0-9]{16}$/.test(normalized)) return false;
+  if (!/^[A-F0-9]{20}$/.test(normalized)) return false;
   const consumed = await prisma.mfaRecoveryCode.updateMany({
     where: {
       userId,
