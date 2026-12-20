@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { Router, type Request, type Response } from "express";
 import { prisma } from "./db";
 import { PLAN_LIMITS } from "../config/plans";
-import { planLimitResponse, recordPlanLimitBlock } from "./plan-limits";
+import { planLimitResponse, recordPlanLimitBlock, wouldExceedPlanLimit } from "./plan-limits";
 import { hashPassword, validatePasswordPolicy } from "./password";
 import { buildInvitationEmail, emailDeliveryConfigured, sendTransactionalEmail } from "./mailer";
 import {
@@ -144,7 +144,7 @@ router.patch(
         if ((nextRole === "ADMIN" || nextRole === "ELECTION_OFFICER") && existing.role !== "ADMIN" && existing.role !== "ELECTION_OFFICER") {
           const currentUsage = await transaction.membership.count({ where: { organizationId: organizationId(req), status: "ACTIVE", role: { in: ["OWNER", "ADMIN", "ELECTION_OFFICER"] } } });
           const pending = await transaction.invitation.count({ where: { organizationId: organizationId(req), status: "PENDING", expiresAt: { gt: new Date() }, role: { in: ["ADMIN", "ELECTION_OFFICER"] } } });
-          if (currentUsage + pending >= PLAN_LIMITS.FREE.adminAccountsPerOrganization) {
+          if (wouldExceedPlanLimit("adminAccountsPerOrganization", currentUsage + pending)) {
             await recordPlanLimitBlock(transaction, { organizationId: organizationId(req), userId: userId(req), limitName: "adminAccountsPerOrganization", currentUsage: currentUsage + pending, maxAllowed: PLAN_LIMITS.FREE.adminAccountsPerOrganization, targetType: "Membership", targetId: existing.id });
             return { planLimit: planLimitResponse("adminAccountsPerOrganization", currentUsage + pending, PLAN_LIMITS.FREE.adminAccountsPerOrganization) };
           }
@@ -254,7 +254,7 @@ router.post(
         if (role === "ADMIN" || role === "ELECTION_OFFICER") {
           const members = await transaction.membership.count({ where: { organizationId: organizationId(req), status: "ACTIVE", role: { in: ["OWNER", "ADMIN", "ELECTION_OFFICER"] } } });
           const pending = await transaction.invitation.count({ where: { organizationId: organizationId(req), status: "PENDING", expiresAt: { gt: new Date() }, role: { in: ["ADMIN", "ELECTION_OFFICER"] } } });
-          if (members + pending >= PLAN_LIMITS.FREE.adminAccountsPerOrganization) {
+          if (wouldExceedPlanLimit("adminAccountsPerOrganization", members + pending)) {
             await recordPlanLimitBlock(transaction, { organizationId: organizationId(req), userId: userId(req), limitName: "adminAccountsPerOrganization", currentUsage: members + pending, maxAllowed: PLAN_LIMITS.FREE.adminAccountsPerOrganization, targetType: "Invitation" });
             throw new InvitationError("PLAN_LIMIT_EXCEEDED", JSON.stringify(planLimitResponse("adminAccountsPerOrganization", members + pending, PLAN_LIMITS.FREE.adminAccountsPerOrganization)));
           }
