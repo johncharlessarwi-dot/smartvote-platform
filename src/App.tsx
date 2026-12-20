@@ -73,6 +73,7 @@ export default function App() {
   const [orgSignupError, setOrgSignupError] = useState('');
   const [orgSignupMessage, setOrgSignupMessage] = useState('');
   const [emailVerificationNotice, setEmailVerificationNotice] = useState('');
+  const [pendingEmailVerificationToken, setPendingEmailVerificationToken] = useState('');
   const [tenantElections, setTenantElections] = useState<any[]>([]);
   const [tenantElectionsLoading, setTenantElectionsLoading] = useState(false);
   const [tenantElectionsError, setTenantElectionsError] = useState('');
@@ -208,6 +209,24 @@ export default function App() {
       setOrgSignupMessage(result.message || 'If the owner account is still unverified, a new email will be sent.');
     } catch (error) {
       setOrgSignupError(error instanceof Error ? error.message : 'Verification email could not be requested.');
+    }
+  };
+
+  const handleConfirmEmailVerification = async () => {
+    if (!pendingEmailVerificationToken) return;
+    setEmailVerificationNotice('');
+    try {
+      const response = await fetch('/api/auth/verify-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: pendingEmailVerificationToken })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Email verification failed.');
+      setEmailVerificationNotice(result.message || 'Email verified. You can now sign in.');
+      setPendingEmailVerificationToken('');
+    } catch (error) {
+      setEmailVerificationNotice(error instanceof Error ? error.message : 'Email verification failed.');
     }
   };
 
@@ -653,23 +672,9 @@ export default function App() {
 
     currentUrl.searchParams.delete('verifyEmail');
     window.history.replaceState({}, document.title, currentUrl.pathname + currentUrl.search + currentUrl.hash);
-
-    fetch('/api/auth/verify-email', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: verificationToken })
-    })
-      .then(async (response) => {
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result.error || 'Email verification failed.');
-        setEmailVerificationNotice(result.message || 'Email verified. You can now sign in.');
-        setActiveTab('org-login');
-      })
-      .catch((error) => {
-        setEmailVerificationNotice(error instanceof Error ? error.message : 'Email verification failed.');
-        setActiveTab('org-login');
-      });
-  }, []);
+    setPendingEmailVerificationToken(verificationToken);
+    setActiveTab('org-login');
+  }, []);;
 
   useEffect(() => {
     if (import.meta.env.DEV) {
@@ -3042,6 +3047,12 @@ export default function App() {
 
               {invitationAcceptMessage && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{invitationAcceptMessage}</p>}
               {emailVerificationNotice && <p role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">{emailVerificationNotice}</p>}
+              {pendingEmailVerificationToken && (
+                <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 space-y-3">
+                  <p>Confirm that you want to verify this organization owner email. The one-time link is not consumed until you press the button.</p>
+                  <button type="button" onClick={handleConfirmEmailVerification} className="rounded-lg bg-blue-900 px-4 py-2 font-bold text-white">Verify email address</button>
+                </div>
+              )}
 
               {showOrgSignup && (
                 <form onSubmit={handleOrganizationSignup} className="space-y-3 border-t border-slate-200 pt-5 text-xs">
