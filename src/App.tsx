@@ -1552,6 +1552,7 @@ export default function App() {
                 <label className="mb-1 block text-xs font-bold text-slate-700">Create password (new or unverified accounts only)</label>
                 <input type="password" value={invitationAcceptPassword} onChange={(event) => setInvitationAcceptPassword(event.target.value)} minLength={12} maxLength={256} className="w-full rounded-xl border border-slate-200 p-3 text-sm" placeholder="At least 12 characters" />
               </div>
+              {invitationAcceptMessage && <p role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">{invitationAcceptMessage}</p>}
               {invitationAcceptError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{invitationAcceptError}</p>}
               <button type="submit" disabled={invitationAcceptBusy} className="w-full rounded-xl bg-blue-900 p-3 text-sm font-bold text-white disabled:opacity-60">
                 {invitationAcceptBusy ? 'Accepting invitation...' : 'Accept invitation'}
