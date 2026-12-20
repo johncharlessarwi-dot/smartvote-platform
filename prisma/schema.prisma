@@ -16,6 +16,7 @@ enum OrganizationType {
 
 enum OrganizationStatus {
   ACTIVE
+  PENDING_VERIFICATION
   SUSPENDED
   ARCHIVED
 }
