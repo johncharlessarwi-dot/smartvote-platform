@@ -12,7 +12,7 @@ const COOKIE_NAME = process.env.NODE_ENV === "production"
   : "smartvote_session";
 
 type AuthenticatedRequest = Request & {
-  authContext?: { userId: string; sessionId: string };
+  authContext?: { userId: string; sessionId: string; activeOrganizationId: string };
 };
 
 function sha256(value: string): string {
@@ -115,7 +115,7 @@ async function requireSession(req: AuthenticatedRequest, res: Response, next: Ne
         expiresAt: { gt: new Date() },
         user: { disabledAt: null },
       },
-      select: { id: true, userId: true },
+      select: { id: true, userId: true, activeOrganizationId: true },
     });
 
     if (!session) {
@@ -124,7 +124,7 @@ async function requireSession(req: AuthenticatedRequest, res: Response, next: Ne
       return;
     }
 
-    req.authContext = { userId: session.userId, sessionId: session.id };
+    req.authContext = { userId: session.userId, sessionId: session.id, activeOrganizationId: session.activeOrganizationId };
     next();
   } catch {
     res.status(503).json({ error: "Authentication storage is temporarily unavailable." });
@@ -186,6 +186,7 @@ router.post("/auth/login", requireTrustedOrigin, async (req: Request, res: Respo
     const session = await prisma.session.create({
       data: {
         userId: membership.userId,
+        activeOrganizationId: membership.organizationId,
         tokenHash: sha256(token),
         expiresAt,
       },
@@ -251,7 +252,7 @@ router.get("/auth/me", requireSession, async (req: AuthenticatedRequest, res: Re
         fullName: true,
         email: true,
         memberships: {
-          where: { status: "ACTIVE", organization: { is: { status: "ACTIVE" } } },
+          where: { organizationId: req.authContext!.activeOrganizationId, status: "ACTIVE", organization: { is: { status: "ACTIVE" } } },
           select: {
             role: true,
             organization: { select: { id: true, name: true, slug: true } },
