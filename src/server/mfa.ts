@@ -142,6 +142,43 @@ export function hashRecoveryCode(code: string): string {
   return createHash("sha256").update(normalized).digest("hex");
 }
 
+export async function consumeTotpCodeForUser(
+  userId: string,
+  encryptedSecret: string | null,
+  suppliedCode: string,
+  requireEnabled = true,
+): Promise<boolean> {
+  const code = suppliedCode.trim();
+  if (!/^\d{6}$/.test(code) || !encryptedSecret) return false;
+  const secret = decryptMfaSecret(encryptedSecret);
+  if (!secret) return false;
+
+  const currentStep = Math.floor(Date.now() / 30_000);
+  let matchedStep: number | null = null;
+  for (const offset of [-1, 0, 1]) {
+    const candidateStep = currentStep + offset;
+    if (candidateStep < 0) continue;
+    if (verifyTotpCode(secret, code, candidateStep * 30_000)) {
+      matchedStep = candidateStep;
+      break;
+    }
+  }
+  if (matchedStep === null) return false;
+
+  const consumed = await prisma.user.updateMany({
+    where: {
+      id: userId,
+      mfaEnabled: requireEnabled,
+      OR: [
+        { mfaLastUsedStep: null },
+        { mfaLastUsedStep: { lt: BigInt(matchedStep) } },
+      ],
+    },
+    data: { mfaLastUsedStep: BigInt(matchedStep) },
+  });
+  return consumed.count === 1;
+}
+
 export async function verifyMfaCodeForUser(
   userId: string,
   encryptedSecret: string | null,
@@ -149,8 +186,7 @@ export async function verifyMfaCodeForUser(
 ): Promise<boolean> {
   const code = suppliedCode.trim();
   if (/^\d{6}$/.test(code) && encryptedSecret) {
-    const secret = decryptMfaSecret(encryptedSecret);
-    return Boolean(secret && verifyTotpCode(secret, code));
+    return consumeTotpCodeForUser(userId, encryptedSecret, code, true);
   }
 
   const normalized = code.toUpperCase().replace(/[-\s]/g, "");
