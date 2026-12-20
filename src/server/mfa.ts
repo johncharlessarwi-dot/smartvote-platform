@@ -106,12 +106,16 @@ export function generateTotpCode(secret: string, timestamp = Date.now()): string
 
 export function verifyTotpCode(secret: string, code: string, timestamp = Date.now()): boolean {
   if (!/^\d{6}$/.test(code)) return false;
-  const supplied = Buffer.from(code, "ascii");
-  for (const offset of [-1, 0, 1]) {
-    const expected = Buffer.from(generateTotpCode(secret, timestamp + offset * 30_000), "ascii");
-    if (timingSafeEqual(supplied, expected)) return true;
+  try {
+    const supplied = Buffer.from(code, "ascii");
+    for (const offset of [-1, 0, 1]) {
+      const expected = Buffer.from(generateTotpCode(secret, timestamp + offset * 30_000), "ascii");
+      if (timingSafeEqual(supplied, expected)) return true;
+    }
+    return false;
+  } catch {
+    return false;
   }
-  return false;
 }
 
 export function totpProvisioningUri(email: string, secret: string): string {
