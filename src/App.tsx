@@ -954,6 +954,38 @@ export default function App() {
 
   useEffect(() => {
     if (!orgAuthUser.loggedIn) {
+      setMfaStatus(null);
+      setMfaSecret('');
+      setMfaOtpauthUri('');
+      setMfaSetupCode('');
+      setMfaDisableCode('');
+      setMfaRecoveryCodes([]);
+      setMfaError('');
+      setMfaMessage('');
+      setMfaLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setMfaLoading(true);
+    fetch('/api/auth/mfa/status', { credentials: 'include' })
+      .then(async (response) => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Could not load MFA status.');
+        if (!cancelled) setMfaStatus(result);
+      })
+      .catch((error) => {
+        if (!cancelled) setMfaError(error instanceof Error ? error.message : 'Could not load MFA status.');
+      })
+      .finally(() => {
+        if (!cancelled) setMfaLoading(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [orgAuthUser.loggedIn, orgAuthUser.orgId]);
+
+  useEffect(() => {
+    if (!orgAuthUser.loggedIn) {
       setTenantElections([]);
       return;
     }
