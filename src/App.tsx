@@ -89,6 +89,17 @@ export default function App() {
   const [tenantElections, setTenantElections] = useState<any[]>([]);
   const [tenantElectionsLoading, setTenantElectionsLoading] = useState(false);
   const [tenantElectionsError, setTenantElectionsError] = useState('');
+  const [tenantElectionLaunchBusyFor, setTenantElectionLaunchBusyFor] = useState<string | null>(null);
+  const [tenantElectionActionErrors, setTenantElectionActionErrors] = useState<Record<string, string>>({});
+  const [tenantElectionActionMessages, setTenantElectionActionMessages] = useState<Record<string, string>>({});
+  const [tenantElectionResults, setTenantElectionResults] = useState<Record<string, any>>({});
+  const [tenantElectionResultsLoadingFor, setTenantElectionResultsLoadingFor] = useState<string | null>(null);
+  const [voterBallots, setVoterBallots] = useState<Record<string, any>>({});
+  const [voterBallotsLoadingFor, setVoterBallotsLoadingFor] = useState<string | null>(null);
+  const [voterBallotSelections, setVoterBallotSelections] = useState<Record<string, Record<string, string>>>({});
+  const [voterBallotBusyFor, setVoterBallotBusyFor] = useState<string | null>(null);
+  const [voterBallotErrors, setVoterBallotErrors] = useState<Record<string, string>>({});
+  const [voterBallotReceipts, setVoterBallotReceipts] = useState<Record<string, string>>({});
   const [tenantElectionTitle, setTenantElectionTitle] = useState('');
   const [tenantElectionDescription, setTenantElectionDescription] = useState('');
   const [tenantElectionStartsAt, setTenantElectionStartsAt] = useState('');
@@ -491,6 +502,137 @@ export default function App() {
     }
   };
 
+
+  const handleRefreshTenantElections = async () => {
+    setTenantElectionsLoading(true);
+    setTenantElectionsError('');
+    try {
+      const response = await fetch('/api/tenant/elections', { credentials: 'include' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Could not refresh elections.');
+      setTenantElections(result.elections || []);
+    } catch (error) {
+      setTenantElectionsError(error instanceof Error ? error.message : 'Could not refresh elections.');
+    } finally {
+      setTenantElectionsLoading(false);
+    }
+  };
+
+  const handleLaunchTenantElection = async (electionId: string) => {
+    setTenantElectionActionErrors((current) => ({ ...current, [electionId]: '' }));
+    setTenantElectionActionMessages((current) => ({ ...current, [electionId]: '' }));
+    setTenantElectionLaunchBusyFor(electionId);
+    try {
+      const response = await fetch(`/api/tenant/elections/${electionId}/launch`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Election could not be launched.');
+      setTenantElections((current) => current.map((election) =>
+        election.id === electionId ? { ...election, ...result.election } : election
+      ));
+      setTenantElectionActionMessages((current) => ({
+        ...current,
+        [electionId]: result.election.status === 'SCHEDULED'
+          ? 'Election launched and scheduled. It will open at the configured start time.'
+          : 'Election is now active and accepting eligible ballots.'
+      }));
+    } catch (error) {
+      setTenantElectionActionErrors((current) => ({
+        ...current,
+        [electionId]: error instanceof Error ? error.message : 'Election could not be launched.'
+      }));
+    } finally {
+      setTenantElectionLaunchBusyFor(null);
+    }
+  };
+
+  const handleLoadTenantResults = async (electionId: string) => {
+    setTenantElectionActionErrors((current) => ({ ...current, [electionId]: '' }));
+    setTenantElectionResultsLoadingFor(electionId);
+    try {
+      const response = await fetch(`/api/tenant/elections/${electionId}/results`, { credentials: 'include' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Verified results could not be loaded.');
+      setTenantElectionResults((current) => ({ ...current, [electionId]: result }));
+      setTenantElections((current) => current.map((election) =>
+        election.id === electionId ? { ...election, status: result.election.status } : election
+      ));
+    } catch (error) {
+      setTenantElectionActionErrors((current) => ({
+        ...current,
+        [electionId]: error instanceof Error ? error.message : 'Verified results could not be loaded.'
+      }));
+    } finally {
+      setTenantElectionResultsLoadingFor(null);
+    }
+  };
+
+  const handleLoadVoterBallot = async (electionId: string) => {
+    setVoterBallotErrors((current) => ({ ...current, [electionId]: '' }));
+    setVoterBallotsLoadingFor(electionId);
+    try {
+      const response = await fetch(`/api/tenant/elections/${electionId}/ballot`, { credentials: 'include' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Ballot could not be loaded.');
+      setVoterBallots((current) => ({ ...current, [electionId]: result }));
+      setTenantElections((current) => current.map((election) =>
+        election.id === electionId ? { ...election, status: result.election.status } : election
+      ));
+      setVoterBallotSelections((current) => current[electionId] ? current : ({
+        ...current,
+        [electionId]: Object.fromEntries((result.positions || []).map((position: any) => [position.id, '']))
+      }));
+    } catch (error) {
+      setVoterBallotErrors((current) => ({
+        ...current,
+        [electionId]: error instanceof Error ? error.message : 'Ballot could not be loaded.'
+      }));
+    } finally {
+      setVoterBallotsLoadingFor(null);
+    }
+  };
+
+  const handleCastTenantBallot = async (electionId: string, event: React.FormEvent) => {
+    event.preventDefault();
+    const ballot = voterBallots[electionId];
+    const selections = Object.entries(voterBallotSelections[electionId] || {})
+      .filter(([, candidateId]) => Boolean(candidateId))
+      .map(([positionId, candidateId]) => ({ positionId, candidateId }));
+    if (!ballot || selections.length !== ballot.positions.length) {
+      setVoterBallotErrors((current) => ({ ...current, [electionId]: 'Select one approved candidate for every position before submitting.' }));
+      return;
+    }
+
+    setVoterBallotErrors((current) => ({ ...current, [electionId]: '' }));
+    setVoterBallotBusyFor(electionId);
+    try {
+      const response = await fetch(`/api/tenant/elections/${electionId}/ballots`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ selections })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Your ballot could not be submitted.');
+      setVoterBallotReceipts((current) => ({ ...current, [electionId]: result.receipt }));
+      setVoterBallots((current) => ({
+        ...current,
+        [electionId]: { ...current[electionId], hasVoted: true, canVote: false }
+      }));
+      setVoterBallotSelections((current) => ({ ...current, [electionId]: {} }));
+    } catch (error) {
+      setVoterBallotErrors((current) => ({
+        ...current,
+        [electionId]: error instanceof Error ? error.message : 'Your ballot could not be submitted.'
+      }));
+    } finally {
+      setVoterBallotBusyFor(null);
+    }
+  };
+
   const handleCreateTenantInvitation = async (e: React.FormEvent) => {
     e.preventDefault();
     setTenantAccessError('');
@@ -579,6 +721,7 @@ export default function App() {
   };
 
   const canManageTenantElections = ['OWNER', 'ADMIN', 'ELECTION_OFFICER'].includes(orgAuthUser.membershipRole);
+  const canViewTenantResults = ['OWNER', 'ADMIN', 'ELECTION_OFFICER', 'AUDITOR'].includes(orgAuthUser.membershipRole);
   const canApplyAsCandidate = ['VOTER', 'CANDIDATE'].includes(orgAuthUser.membershipRole);
 
   const handleImportTenantVoters = async (electionId: string, e: React.FormEvent) => {
@@ -607,7 +750,7 @@ export default function App() {
       const unmatched = result.unmatchedEmails?.length || 0;
       setTenantVoterImportResult((current) => ({
         ...current,
-        [electionId]: `Imported ${result.importedCount} voter(s). ${unmatched} email(s) did not match an active VOTER member.`
+        [electionId]: `Imported ${result.importedCount} voter(s). ${unmatched} email(s) did not match an active VOTER or CANDIDATE member.`
       }));
       setTenantVoterImportText((current) => ({ ...current, [electionId]: '' }));
     } catch (error) {
@@ -1568,7 +1711,7 @@ export default function App() {
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-200">Verified organization workspace</p>
               <h1 id="tenant-home-title" className="mt-3 text-3xl font-extrabold">{orgAuthUser.orgName}</h1>
               <p className="mt-2 text-sm text-slate-300">Signed in as {orgAuthUser.username} · {orgAuthUser.role.replaceAll('_', ' ')}</p>
-              <p className="mt-5 inline-flex rounded-full border border-amber-300/40 bg-amber-300/10 px-3 py-1 text-xs font-bold text-amber-200">Core election modules are still in development</p>
+              <p className="mt-5 inline-flex rounded-full border border-amber-300/40 bg-amber-300/10 px-3 py-1 text-xs font-bold text-amber-200">Encrypted ballots · Verified post-election results</p>
             </div>
             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-5" aria-labelledby="tenant-organization-profile-title">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
@@ -1676,16 +1819,19 @@ export default function App() {
               </div>
               <div className="rounded-2xl border border-slate-200 bg-white p-6">
                 <h2 className="font-bold text-slate-900">Election operations</h2>
-                <p className="mt-2 text-sm text-slate-600">Create and manage draft elections inside this organization. Ballot casting, tallying, verified result publication and election activation remain disabled pending their security-reviewed workflows.</p>
+                <p className="mt-2 text-sm text-slate-600">Create, launch and manage elections inside this organization. Eligible members can cast one encrypted ballot, and authorized staff can view integrity-checked aggregate results after an election completes.</p>
               </div>
             </div>
             <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5" aria-labelledby="tenant-elections-title">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 id="tenant-elections-title" className="text-xl font-extrabold text-slate-900">Organization elections</h2>
-                  <p className="mt-1 text-sm text-slate-500">Draft elections are isolated to this verified organization.</p>
+                  <p className="mt-1 text-sm text-slate-500">Elections, voter eligibility, candidate review, encrypted ballot submission and post-election aggregate results are scoped to this organization.</p>
                 </div>
-                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">{tenantElections.length} total</span>
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={handleRefreshTenantElections} disabled={tenantElectionsLoading} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-60">{tenantElectionsLoading ? 'Refreshing...' : 'Refresh'}</button>
+                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">{tenantElections.length} total</span>
+                </div>
               </div>
 
               {canManageTenantElections && (
@@ -1749,6 +1895,43 @@ export default function App() {
                           ))}
                         </div>
                       )}
+                      {(canManageTenantElections && election.status === 'DRAFT') || (canViewTenantResults && election.status === 'COMPLETED') ? (
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          {canManageTenantElections && election.status === 'DRAFT' && (
+                            <button type="button" onClick={() => handleLaunchTenantElection(election.id)} disabled={tenantElectionLaunchBusyFor === election.id} className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-60">
+                              {tenantElectionLaunchBusyFor === election.id ? 'Launching...' : 'Launch election'}
+                            </button>
+                          )}
+                          {canViewTenantResults && election.status === 'COMPLETED' && (
+                            <button type="button" onClick={() => handleLoadTenantResults(election.id)} disabled={tenantElectionResultsLoadingFor === election.id} className="rounded-lg border border-blue-200 px-4 py-2 text-xs font-bold text-blue-800 disabled:opacity-60">
+                              {tenantElectionResultsLoadingFor === election.id ? 'Verifying...' : 'View verified results'}
+                            </button>
+                          )}
+                        </div>
+                      ) : null}
+                      {tenantElectionActionMessages[election.id] && <p role="status" className="mt-2 text-xs text-emerald-700">{tenantElectionActionMessages[election.id]}</p>}
+                      {tenantElectionActionErrors[election.id] && <p role="alert" className="mt-2 text-xs text-red-600">{tenantElectionActionErrors[election.id]}</p>}
+                      {tenantElectionResults[election.id] && (
+                        <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="text-sm font-extrabold text-slate-900">Verified aggregate results</h4>
+                            <span className="text-xs font-bold text-emerald-800">Integrity verified · {tenantElectionResults[election.id].totalBallots} ballots</span>
+                          </div>
+                          {tenantElectionResults[election.id].results.map((position: any) => (
+                            <div key={position.positionId} className="rounded-lg bg-white p-3">
+                              <p className="text-xs font-bold text-slate-800">{position.positionName} · {position.totalVotes} votes</p>
+                              <div className="mt-2 space-y-2">
+                                {position.candidates.map((candidate: any) => (
+                                  <div key={candidate.candidateId} className="flex items-center justify-between gap-3 text-xs">
+                                    <span className="font-medium text-slate-700">{candidate.candidateName}</span>
+                                    <span className="font-mono font-bold text-slate-900">{candidate.votes} · {candidate.percentage}%</span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       {canManageTenantElections && election.status === 'DRAFT' && (
                         <form onSubmit={(event) => handleCreateTenantPosition(election.id, event)} className="mt-4 flex flex-wrap gap-2">
                           <input
@@ -1804,7 +1987,7 @@ export default function App() {
                                   className="w-full rounded-lg border border-slate-200 p-2 text-sm"
                                 />
                                 <div className="flex justify-end">
-                                  <button type="submit" className="rounded-lg bg-blue-900 px-4 py-2 text-xs font-bold text-white">Submit application</button>
+                                  <button type="submit" disabled={Boolean(tenantCandidateMessages[key])} className="rounded-lg bg-blue-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{tenantCandidateMessages[key] ? "Application submitted" : "Submit application"}</button>
                                 </div>
                                 {tenantCandidateMessages[key] && <p className="text-xs text-emerald-700">{tenantCandidateMessages[key]}</p>}
                                 {tenantCandidateErrors[key] && <p role="alert" className="text-xs text-red-600">{tenantCandidateErrors[key]}</p>}
@@ -1853,7 +2036,7 @@ export default function App() {
               <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5" aria-labelledby="tenant-members-title">
                 <div>
                   <h2 id="tenant-members-title" className="text-xl font-extrabold text-slate-900">Members and invitations</h2>
-                  <p className="mt-1 text-sm text-slate-500">Invite people to this organization. Invitation tokens are shown once and must be shared through a secure channel.</p>
+                  <p className="mt-1 text-sm text-slate-500">Invite people to this organization by email. Secure acceptance links expire after 72 hours and are never returned to the administrator when delivery succeeds.</p>
                 </div>
 
                 <form onSubmit={handleCreateTenantInvitation} className="grid gap-3 rounded-xl bg-slate-50 p-4 md:grid-cols-[1fr_200px_auto]">
@@ -3217,160 +3400,186 @@ export default function App() {
         {/* TAB 6: VOTER PORTAL (REGISTER & CAST VOTE) */}
         {/* ========================================================== */}
         {activeTab === 'voter-portal' && (
-          <div className="max-w-4xl mx-auto space-y-8 animate-fadeIn py-4">
-            <div className="text-center space-y-2">
-              <div className="inline-flex items-center space-x-2 px-4 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-xs font-bold font-mono">
-                <Vote className="w-4 h-4" />
-                <span>OFFICIAL SECURE VOTER PORTAL</span>
-              </div>
-              <h2 className="text-3xl font-extrabold text-slate-900">Student & Member Voting Portal</h2>
-              <p className="text-xs text-slate-500 max-w-lg mx-auto">Register with your student registration number and securely cast your vote for candidates uploaded and approved by Organization Admins.</p>
+          <section className="mx-auto max-w-5xl space-y-6 py-4" aria-labelledby="voter-portal-title">
+            <div className="rounded-3xl bg-gradient-to-r from-slate-950 via-blue-950 to-slate-900 p-8 text-white shadow-xl">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-300">Session-bound voting portal</p>
+              <h1 id="voter-portal-title" className="mt-3 text-3xl font-extrabold">Your eligible elections</h1>
+              <p className="mt-2 max-w-2xl text-sm text-slate-300">Ballots are available only to signed-in members whose organization and election eligibility have been verified by the server.</p>
             </div>
 
-            {!voterRegistered ? (
-              <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm max-w-xl mx-auto space-y-6">
-                <div className="border-b border-slate-200 pb-4">
-                  <h3 className="font-bold text-slate-900 text-base">Voter Registration & Verification</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">Enter your official credentials to unlock the secure digital ballot box.</p>
-                </div>
-
-                <form onSubmit={handleVoterRegister} className="space-y-4 text-xs">
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Registration / Student Number</label>
-                    <input
-                      type="text"
-                      required
-                      value={voterRegNumber}
-                      onChange={(e) => setVoterRegNumber(e.target.value)}
-                      placeholder="e.g. CS/2024/099"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-mono font-bold"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Full Name</label>
-                    <input
-                      type="text"
-                      required
-                      value={voterFullName}
-                      onChange={(e) => setVoterFullName(e.target.value)}
-                      placeholder="e.g. Grace Mwakyusa"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Institutional Email</label>
-                    <input
-                      type="email"
-                      required
-                      value={voterEmail}
-                      onChange={(e) => setVoterEmail(e.target.value)}
-                      placeholder="e.g. grace@mwecau.ac.tz"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3"
-                    />
-                  </div>
-
-                  <div className="pt-2">
-                    <button
-                      type="submit"
-                      className="w-full py-3.5 bg-blue-900 text-white font-bold rounded-xl text-xs hover:bg-blue-800 transition shadow-sm"
-                    >
-                      Verify & Access Secure Ballot
-                    </button>
-                  </div>
-                </form>
+            {!orgAuthUser.loggedIn ? (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center space-y-3">
+                <p className="text-sm font-semibold text-amber-900">Sign in with your organization account to view eligible elections.</p>
+                <button type="button" onClick={() => setActiveTab('org-login')} className="rounded-xl bg-blue-900 px-5 py-3 text-xs font-bold text-white">Organization sign in</button>
               </div>
-            ) : !voterVoted ? (
-              <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-200 pb-4 gap-2">
-                  <div>
-                    <h3 className="font-bold text-slate-900 text-base">Active Ballot: Student Union Presidency</h3>
-                    <p className="text-xs text-slate-500">Authenticated Voter: <span className="font-bold text-slate-900">{voterFullName} ({voterRegNumber})</span></p>
-                  </div>
-                  <span className="px-3 py-1 bg-emerald-100 text-emerald-800 rounded-full font-mono font-bold text-[11px]">STATUS: ELIGIBLE TO VOTE</span>
-                </div>
-
-                <form onSubmit={handleCastVoterBallot} className="space-y-6">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {candidatesManagement.filter(c => c.approvalStatus === 'Approved' && c.candidateStatus === 'Active').map(cand => (
-                      <label
-                        key={cand.id}
-                        className={`p-6 rounded-3xl border-2 transition cursor-pointer flex flex-col justify-between space-y-4 ${
-                          voterChoiceId === cand.id ? 'border-blue-600 bg-blue-50/40 shadow-md' : 'border-slate-200 bg-slate-50/50 hover:border-slate-300'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between">
-                          <div className="flex items-center space-x-3">
-                            <div className="w-12 h-12 rounded-full bg-blue-900 text-white font-bold flex items-center justify-center text-base">
-                              {cand.fullName.charAt(0)}
-                            </div>
-                            <div>
-                              <h4 className="font-bold text-slate-900 text-sm">{cand.fullName}</h4>
-                              <p className="text-xs text-slate-500 font-mono">{cand.regNumber}</p>
-                            </div>
-                          </div>
-                          <input
-                            type="radio"
-                            name="voterChoice"
-                            value={cand.id}
-                            checked={voterChoiceId === cand.id}
-                            onChange={() => setVoterChoiceId(cand.id)}
-                            className="w-4 h-4 text-blue-600 mt-1"
-                          />
-                        </div>
-
-                        <div className="p-3 bg-white rounded-2xl border border-slate-200 text-xs space-y-1">
-                          <p className="text-slate-700 font-medium">Position: <span className="font-bold">{cand.position}</span></p>
-                          <p className="text-slate-600 italic">"{cand.slogan || 'Committed to excellence'}"</p>
-                        </div>
-                      </label>
-                    ))}
-                  </div>
-
-                  <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-800 flex items-center space-x-3">
-                    <ShieldAlert className="w-5 h-5 shrink-0" />
-                    <p>Once you cast your ballot, your vote is encrypted via AES-256 and cannot be modified or re-cast. A unique cryptographic verification receipt will be issued.</p>
-                  </div>
-
-                  <div className="flex justify-end pt-2">
-                    <button
-                      type="submit"
-                      className="px-8 py-4 bg-emerald-600 text-white font-bold rounded-xl text-xs hover:bg-emerald-700 transition shadow-sm"
-                    >
-                      Cast Secure Ballot Now
-                    </button>
-                  </div>
-                </form>
+            ) : !['VOTER', 'CANDIDATE'].includes(orgAuthUser.membershipRole) ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+                This portal is for members with an active VOTER or CANDIDATE role. Ask your organization administrator to assign the correct membership.
               </div>
             ) : (
-              <div className="bg-white p-10 rounded-3xl border border-slate-200 shadow-sm max-w-xl mx-auto text-center space-y-6">
-                <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-sm">
-                  <CheckCircle className="w-8 h-8" />
-                </div>
-                <div className="space-y-2">
-                  <h3 className="text-2xl font-extrabold text-slate-900">Vote Successfully Recorded!</h3>
-                  <p className="text-xs text-slate-500">Your encrypted ballot has been securely written to the immutable election ledger.</p>
-                </div>
-                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs font-mono space-y-1">
-                  <span className="text-slate-500 block">Cryptographic Receipt Code:</span>
-                  <span className="text-base font-bold text-blue-700">{voterReceipt}</span>
-                </div>
-                <button
-                  onClick={() => {
-                    setVoterVoted(false);
-                    setVoterChoiceId('');
-                  }}
-                  className="px-6 py-3 bg-slate-900 text-white rounded-xl font-bold text-xs hover:bg-slate-800 transition"
-                >
-                  Return to Portal / Check Results
-                </button>
+              <div className="space-y-4">
+                {tenantElectionsLoading && <p role="status" className="text-sm text-slate-500">Loading your organization's elections...</p>}
+                {tenantElectionsError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{tenantElectionsError}</p>}
+                {tenantElections.filter((election) => ['SCHEDULED', 'ACTIVE'].includes(election.status)).length === 0 && !tenantElectionsLoading && (
+                  <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+                    <h2 className="text-lg font-bold text-slate-900">No open elections</h2>
+                    <p className="mt-2 text-sm text-slate-500">There are no scheduled or active elections in this organization right now.</p>
+                  </div>
+                )}
+                {tenantElections.filter((election) => ['SCHEDULED', 'ACTIVE'].includes(election.status)).map((election) => {
+                  const ballot = voterBallots[election.id];
+                  const selections = voterBallotSelections[election.id] || {};
+                  return (
+                    <article key={election.id} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <h2 className="text-lg font-extrabold text-slate-900">{election.title}</h2>
+                          <p className="mt-1 text-xs text-slate-500">{election.description || 'Organization election'}</p>
+                          {election.endsAt && <p className="mt-2 text-[11px] text-slate-500">Voting closes: {new Date(election.endsAt).toLocaleString()}</p>}
+                        </div>
+                        <span className={election.status === 'ACTIVE' ? 'rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800' : 'rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800'}>{election.status}</span>
+                      </div>
+
+                      {!ballot ? (
+                        <button type="button" onClick={() => handleLoadVoterBallot(election.id)} disabled={voterBallotsLoadingFor === election.id} className="rounded-xl bg-blue-900 px-5 py-3 text-xs font-bold text-white disabled:opacity-60">
+                          {voterBallotsLoadingFor === election.id ? 'Checking eligibility...' : 'Load secure ballot'}
+                        </button>
+                      ) : ballot.hasVoted ? (
+                        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-2">
+                          <p className="text-sm font-bold text-emerald-900">A ballot has already been recorded for your account.</p>
+                          {voterBallotReceipts[election.id] ? (
+                            <>
+                              <p className="text-xs text-emerald-800">Your one-time submission receipt is shown below. Save it now; it is not stored in the browser.</p>
+                              <code className="block break-all rounded-lg bg-white p-3 text-xs text-slate-900">{voterBallotReceipts[election.id]}</code>
+                            </>
+                          ) : (
+                            <p className="text-xs text-emerald-800">The receipt is shown only immediately after submission and cannot be recovered later.</p>
+                          )}
+                        </div>
+                      ) : ballot.canVote ? (
+                        <form onSubmit={(event) => handleCastTenantBallot(election.id, event)} className="space-y-5">
+                          {ballot.positions.map((position: any) => (
+                            <fieldset key={position.id} className="rounded-xl border border-slate-200 p-4">
+                              <legend className="px-2 text-sm font-extrabold text-slate-900">{position.name}</legend>
+                              {position.candidates.length === 0 ? (
+                                <p className="text-xs text-amber-700">No approved candidates are available for this position.</p>
+                              ) : (
+                                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                                  {position.candidates.map((candidate: any) => (
+                                    <label key={candidate.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm transition ${selections[position.id] === candidate.id ? 'border-blue-500 bg-blue-50' : 'border-slate-200 hover:border-slate-300'}`}>
+                                      <input
+                                        type="radio"
+                                        required
+                                        name={`ballot-${election.id}-${position.id}`}
+                                        checked={selections[position.id] === candidate.id}
+                                        onChange={() => setVoterBallotSelections((current) => ({
+                                          ...current,
+                                          [election.id]: { ...(current[election.id] || {}), [position.id]: candidate.id }
+                                        }))}
+                                      />
+                                      <span className="font-semibold text-slate-800">{candidate.fullName}</span>
+                                    </label>
+                                  ))}
+                                </div>
+                              )}
+                            </fieldset>
+                          ))}
+                          <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs text-blue-900">
+                            Your selections are encrypted before storage. One ballot is allowed per eligible account for this election. The receipt confirms submission only; it does not reveal your choices.
+                          </div>
+                          {voterBallotErrors[election.id] && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">{voterBallotErrors[election.id]}</p>}
+                          <button type="submit" disabled={voterBallotBusyFor === election.id || ballot.positions.some((position: any) => !position.candidates.length)} className="rounded-xl bg-emerald-700 px-6 py-3 text-xs font-bold text-white disabled:opacity-60">
+                            {voterBallotBusyFor === election.id ? 'Encrypting and submitting...' : 'Submit encrypted ballot'}
+                          </button>
+                        </form>
+                      ) : (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                          <p className="text-sm font-bold text-amber-900">Voting is not open for this election yet.</p>
+                          <p className="mt-1 text-xs text-amber-800">The ballot will become available when the scheduled voting window begins and your eligibility is confirmed.</p>
+                        </div>
+                      )}
+
+                      {voterBallotErrors[election.id] && !ballot && <p role="alert" className="text-xs text-red-600">{voterBallotErrors[election.id]}</p>}
+                    </article>
+                  );
+                })}
+                <button type="button" onClick={handleRefreshTenantElections} disabled={tenantElectionsLoading} className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 disabled:opacity-60">Refresh elections</button>
               </div>
             )}
-          </div>
+          </section>
         )}
 
-        {/* ========================================================== */}
+        {activeTab === 'candidate-portal' && (
+          <section className="mx-auto max-w-4xl space-y-6 py-4" aria-labelledby="candidate-portal-title">
+            <div className="rounded-3xl bg-gradient-to-r from-slate-950 via-blue-950 to-slate-900 p-8 text-white shadow-xl">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-200">Member nominations</p>
+              <h1 id="candidate-portal-title" className="mt-3 text-3xl font-extrabold">Candidate application portal</h1>
+              <p className="mt-2 text-sm text-slate-300">Apply for an open position in a draft election within your active organization.</p>
+            </div>
+            {!orgAuthUser.loggedIn ? (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center space-y-3">
+                <p className="text-sm font-semibold text-amber-900">Sign in with your organization account to submit a nomination.</p>
+                <button type="button" onClick={() => setActiveTab('org-login')} className="rounded-xl bg-blue-900 px-5 py-3 text-xs font-bold text-white">Organization sign in</button>
+              </div>
+            ) : !['VOTER', 'CANDIDATE'].includes(orgAuthUser.membershipRole) ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+                Candidate applications require an active VOTER or CANDIDATE membership. Contact your organization administrator if your role is incorrect.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {tenantElectionsLoading && <p role="status" className="text-sm text-slate-500">Loading draft elections...</p>}
+                {tenantElectionsError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{tenantElectionsError}</p>}
+                {tenantElections.filter((election) => election.status === 'DRAFT').length === 0 && !tenantElectionsLoading && (
+                  <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+                    <h2 className="text-lg font-bold text-slate-900">No open nominations</h2>
+                    <p className="mt-2 text-sm text-slate-500">There are no draft elections accepting candidate applications in this organization.</p>
+                  </div>
+                )}
+                {tenantElections.filter((election) => election.status === 'DRAFT').map((election) => (
+                  <article key={election.id} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+                    <div>
+                      <h2 className="text-lg font-extrabold text-slate-900">{election.title}</h2>
+                      <p className="mt-1 text-xs text-slate-500">{election.description || 'Organization election'}</p>
+                    </div>
+                    {(election.positions || []).length === 0 ? (
+                      <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">The administrator has not added any positions yet.</p>
+                    ) : (
+                      <div className="space-y-4">
+                        {election.positions.map((position: any) => {
+                          const key = `${election.id}:${position.id}`;
+                          return (
+                            <form key={position.id} onSubmit={(event) => handleApplyForTenantPosition(election.id, position.id, event)} className="rounded-xl border border-slate-200 p-4 space-y-3">
+                              <div>
+                                <h3 className="text-sm font-bold text-slate-900">{position.name}</h3>
+                                <p className="mt-1 text-[11px] text-slate-500">Submit a concise manifesto for review by the election administrator.</p>
+                              </div>
+                              <textarea
+                                required
+                                maxLength={3000}
+                                rows={4}
+                                value={tenantCandidateApplications[key] || ''}
+                                onChange={(event) => setTenantCandidateApplications((current) => ({ ...current, [key]: event.target.value }))}
+                                className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm"
+                                placeholder="Describe your experience, priorities and plans for this role..."
+                              />
+                              {tenantCandidateMessages[key] && <p role="status" className="text-xs text-emerald-700">{tenantCandidateMessages[key]}</p>}
+                              {tenantCandidateErrors[key] && <p role="alert" className="text-xs text-red-600">{tenantCandidateErrors[key]}</p>}
+                              <div className="flex justify-end">
+                                <button type="submit" className="rounded-lg bg-blue-900 px-4 py-2 text-xs font-bold text-white">Submit application</button>
+                              </div>
+                            </form>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </article>
+                ))}
+                <button type="button" onClick={handleRefreshTenantElections} disabled={tenantElectionsLoading} className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 disabled:opacity-60">Refresh nominations</button>
+              </div>
+            )}
+          </section>
+        )}
+
         {/* TAB: ORGANIZATION LOGIN (/organization/login) */}
         {/* ========================================================== */}
         {activeTab === 'org-login' && (

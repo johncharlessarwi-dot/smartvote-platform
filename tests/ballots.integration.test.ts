@@ -6,6 +6,7 @@ import test from "node:test";
 import { authRouter } from "../src/server/auth";
 import { electionRouter } from "../src/server/elections";
 import { ballotRouter, decryptBallot } from "../src/server/ballots";
+import { voterCandidateRouter } from "../src/server/voters-candidates";
 import { prisma } from "../src/server/db";
 import { hashPassword } from "../src/server/password";
 
@@ -84,6 +85,7 @@ test("launched elections accept one encrypted ballot from an eligible tenant vot
     app.use(express.json());
     app.use("/api", authRouter);
     app.use("/api", electionRouter);
+    app.use("/api", voterCandidateRouter);
     app.use("/api", ballotRouter);
     server = app.listen(0);
     await new Promise<void>((resolve, reject) => {
@@ -105,6 +107,14 @@ test("launched elections accept one encrypted ballot from an eligible tenant vot
     const ownerCookie = ownerLogin.headers.get("set-cookie")?.split(";")[0];
     assert.ok(ownerCookie);
 
+    const candidateEligibilityImport = await fetch(`${origin}/api/tenant/elections/${election.id}/voters/import`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: ownerCookie, Origin: origin },
+      body: JSON.stringify({ emails: [candidateEmail] }),
+    });
+    assert.equal(candidateEligibilityImport.status, 200);
+    assert.equal((await candidateEligibilityImport.json() as { importedCount: number }).importedCount, 1);
+
     const launch = await fetch(`${origin}/api/tenant/elections/${election.id}/launch`, {
       method: "POST",
       headers: { Cookie: ownerCookie, Origin: origin },
@@ -116,6 +126,18 @@ test("launched elections accept one encrypted ballot from an eligible tenant vot
     assert.equal(voterLogin.status, 200);
     const voterCookie = voterLogin.headers.get("set-cookie")?.split(";")[0];
     assert.ok(voterCookie);
+
+    const ballotView = await fetch(`${origin}/api/tenant/elections/${election.id}/ballot`, {
+      headers: { Cookie: voterCookie },
+    });
+    assert.equal(ballotView.status, 200);
+    const ballotViewBody = await ballotView.json() as {
+      canVote: boolean;
+      positions: Array<{ id: string; candidates: Array<{ id: string; fullName: string }> }>;
+    };
+    assert.equal(ballotViewBody.canVote, true);
+    assert.equal(ballotViewBody.positions[0]?.id, position.id);
+    assert.deepEqual(ballotViewBody.positions[0]?.candidates, [{ id: candidate.id, fullName: "Approved Candidate" }]);
 
     const statusBefore = await fetch(`${origin}/api/tenant/elections/${election.id}/ballot-status`, {
       headers: { Cookie: voterCookie },
@@ -161,6 +183,14 @@ test("launched elections accept one encrypted ballot from an eligible tenant vot
     const statusBody = await statusAfter.json() as { hasVoted: boolean; canVote: boolean };
     assert.equal(statusBody.hasVoted, true);
     assert.equal(statusBody.canVote, false);
+
+    const ballotAfterVote = await fetch(`${origin}/api/tenant/elections/${election.id}/ballot`, {
+      headers: { Cookie: voterCookie },
+    });
+    assert.equal(ballotAfterVote.status, 200);
+    const ballotAfterVoteBody = await ballotAfterVote.json() as { hasVoted: boolean; canVote: boolean };
+    assert.equal(ballotAfterVoteBody.hasVoted, true);
+    assert.equal(ballotAfterVoteBody.canVote, false);
 
     const earlyResults = await fetch(`${origin}/api/tenant/elections/${election.id}/results`, {
       headers: { Cookie: ownerCookie },
