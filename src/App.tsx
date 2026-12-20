@@ -1354,7 +1354,7 @@ export default function App() {
                   <h2 id="tenant-organization-profile-title" className="text-lg font-extrabold text-slate-900">Organization profile</h2>
                   <p className="mt-1 text-sm text-slate-500">Manage the public identity and official contact address for this workspace.</p>
                 </div>
-                {tenantOrganizationForm.logoUrl && <img src={tenantOrganizationForm.logoUrl} alt="Organization logo preview" className="h-12 max-w-32 rounded-lg border border-slate-200 object-contain p-1" />}
+                {tenantOrganizationForm.logoUrl && <img src={tenantOrganizationForm.logoUrl} alt="Organization logo preview" referrerPolicy="no-referrer" className="h-12 max-w-32 rounded-lg border border-slate-200 object-contain p-1" />}
               </div>
               {tenantOrganizationLoading ? (
                 <p role="status" className="text-sm text-slate-500">Loading organization profile...</p>
