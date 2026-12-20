@@ -15,7 +15,7 @@ export async function getOrganizationPlanUsage(tx: Tx, organizationId: string) {
  const now = new Date();
  const [subscription, monthlyElections, activeElections, memberAdmins, pendingAdmins, elections] = await Promise.all([
   tx.subscription.findUnique({ where: { organizationId }, select: { plan: true } }),
-  tx.election.count({ where: { organizationId, createdAt: { gte: new Date(now.getFullYear(), now.getMonth(), 1), lt: new Date(now.getFullYear(), now.getMonth()+1, 1) } } }),
+  tx.election.count({ where: { organizationId, createdAt: { gte: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)), lt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()+1, 1)) } } }),
   tx.election.count({ where: { organizationId, status: "ACTIVE" } }),
   tx.membership.count({ where: { organizationId, status: "ACTIVE", role: { in: ["OWNER", "ADMIN", "ELECTION_OFFICER"] } } }),
   tx.invitation.count({ where: { organizationId, status: "PENDING", expiresAt: { gt: now }, role: { in: ["ADMIN", "ELECTION_OFFICER"] } } }),
