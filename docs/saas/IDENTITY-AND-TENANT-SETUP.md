@@ -37,6 +37,8 @@ The bootstrap command refuses to run if the database already contains an organiz
 - `POST /api/organizations/register`: creates an organization in `PENDING_VERIFICATION` state, an unverified OWNER account, membership and FREE trial subscription. It sends a one-time email verification link through Resend. The endpoint is same-origin protected and rate-limited. The tenant remains unavailable to sign in or accept invitations until the owner verifies the email.
 - `POST /api/auth/verify-email`: consumes the one-time verification token, marks the owner email as verified and writes an audit event.
 - `POST /api/auth/verification/resend`: requests a new verification link. The response does not disclose whether an account exists.
+- `POST /api/auth/password-reset/request`: sends a one-time reset link to a verified account, with the same generic response for known and unknown emails.
+- `POST /api/auth/password-reset/confirm`: consumes a 30-minute token, updates the password and revokes every active session for that account.
 - Email delivery requires `APP_URL`, `RESEND_API_KEY` and `EMAIL_FROM`. No email API key is committed to the repository. Configure a verified sender domain in the deployment secret manager.
 
 ## Authentication API
@@ -58,7 +60,7 @@ State-changing authentication requests require a same-origin `Origin` header. Se
 
 This is the identity and tenant foundation, not the completed SaaS product.
 
-- Organization self-service registration, one-time email verification and invitations are implemented. Password reset and MFA are not yet implemented. The bootstrap owner is marked verified because the operator provisions that identity out of band.
+- Organization self-service registration, one-time email verification and invitations are implemented. Password reset is implemented with one-time tokens and global session revocation; MFA is not yet implemented. The bootstrap owner is marked verified because the operator provisions that identity out of band.
 - Tenant-scoped member management, invitations and basic organization profile settings are implemented. Logo upload/storage, clubs, advanced audit reporting and subscription billing are not complete. Draft election/position management, voter eligibility import for existing VOTER members, candidate applications and candidate review are implemented. Election scheduling/activation is not.
 - Legacy demo APIs outside identity, tenant context and draft election/position management return `503 MODULE_NOT_READY` outside explicit development mode. Do not remove the production allowlist guard until each module has server-side authorization and integration tests.
 - The browser tenant landing page shows only verified account/organization context. It does not represent live election data.
@@ -67,4 +69,4 @@ This is the identity and tenant foundation, not the completed SaaS product.
 
 ## Before production use
 
-Complete independent security review, TLS and trusted proxy configuration, secret management, database backup/restore drills, monitoring, email verification and recovery flows, MFA for privileged users, tenant-isolation integration tests, and a documented incident response plan.
+Complete independent security review, TLS and trusted proxy configuration, secret management, database backup/restore drills, monitoring, MFA for privileged users, tenant-isolation integration tests, and a documented incident response plan.
