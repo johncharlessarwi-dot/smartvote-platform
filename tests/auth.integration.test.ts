@@ -144,6 +144,17 @@ test("database-backed login is tenant-scoped, rejects cross-tenant access and re
     const meBody = await me.json() as { memberships: Array<{ organization: { slug: string } }> };
     assert.deepEqual(meBody.memberships.map((membership) => membership.organization.slug), [slug]);
 
+    const impossibleDateElection = await fetch(`${baseUrl}/api/tenant/elections`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie, Origin: origin },
+      body: JSON.stringify({
+        title: "Impossible date",
+        startsAt: "2027-02-31T10:00:00.000Z",
+        endsAt: "2027-03-02T10:00:00.000Z",
+      }),
+    });
+    assert.equal(impossibleDateElection.status, 400);
+
     const invalidElection = await fetch(`${baseUrl}/api/tenant/elections`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: cookie, Origin: origin },
