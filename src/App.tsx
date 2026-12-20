@@ -61,6 +61,15 @@ export default function App() {
   const [orgLoginOrganizationSlug, setOrgLoginOrganizationSlug] = useState('');
   const [orgLoginError, setOrgLoginError] = useState('');
   const [orgLoginBusy, setOrgLoginBusy] = useState(false);
+  const [showPasswordReset, setShowPasswordReset] = useState(false);
+  const [passwordResetEmail, setPasswordResetEmail] = useState('');
+  const [passwordResetBusy, setPasswordResetBusy] = useState(false);
+  const [passwordResetConfirmBusy, setPasswordResetConfirmBusy] = useState(false);
+  const [passwordResetError, setPasswordResetError] = useState('');
+  const [passwordResetMessage, setPasswordResetMessage] = useState('');
+  const [pendingPasswordResetToken, setPendingPasswordResetToken] = useState('');
+  const [passwordResetNewPassword, setPasswordResetNewPassword] = useState('');
+  const [passwordResetConfirmPassword, setPasswordResetConfirmPassword] = useState('');
   const [showOrgSignup, setShowOrgSignup] = useState(false);
   const [orgSignupName, setOrgSignupName] = useState('');
   const [orgSignupSlug, setOrgSignupSlug] = useState('');
@@ -237,6 +246,58 @@ export default function App() {
       setPendingEmailVerificationToken('');
     } catch (error) {
       setEmailVerificationNotice(error instanceof Error ? error.message : 'Email verification failed.');
+    }
+  };
+
+
+  const handleRequestPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordResetError('');
+    setPasswordResetMessage('');
+    setPasswordResetBusy(true);
+    try {
+      const response = await fetch('/api/auth/password-reset/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: passwordResetEmail })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Password recovery could not be requested.');
+      setPasswordResetMessage(result.message || 'If a verified account matches, reset instructions will be sent.');
+    } catch (error) {
+      setPasswordResetError(error instanceof Error ? error.message : 'Password recovery could not be requested.');
+    } finally {
+      setPasswordResetBusy(false);
+    }
+  };
+
+  const handleConfirmPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordResetError('');
+    setPasswordResetMessage('');
+    if (passwordResetNewPassword !== passwordResetConfirmPassword) {
+      setPasswordResetError('The new passwords do not match.');
+      return;
+    }
+    setPasswordResetConfirmBusy(true);
+    try {
+      const response = await fetch('/api/auth/password-reset/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: pendingPasswordResetToken, password: passwordResetNewPassword })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Password could not be reset.');
+      setPasswordResetMessage(result.message || 'Password updated. Sign in with your new password.');
+      setPasswordResetNewPassword('');
+      setPasswordResetConfirmPassword('');
+      setPendingPasswordResetToken('');
+      setShowPasswordReset(false);
+      setOrgLoginEmail(passwordResetEmail || orgLoginEmail);
+    } catch (error) {
+      setPasswordResetError(error instanceof Error ? error.message : 'Password could not be reset.');
+    } finally {
+      setPasswordResetConfirmBusy(false);
     }
   };
 
@@ -708,12 +769,23 @@ export default function App() {
   useEffect(() => {
     const currentUrl = new URL(window.location.href);
     const verificationToken = currentUrl.searchParams.get('verifyEmail');
-    if (!verificationToken) return;
+    const resetToken = currentUrl.searchParams.get('resetPassword');
+    if (!verificationToken && !resetToken) return;
 
     currentUrl.searchParams.delete('verifyEmail');
+    currentUrl.searchParams.delete('resetPassword');
     window.history.replaceState({}, document.title, currentUrl.pathname + currentUrl.search + currentUrl.hash);
-    setPendingEmailVerificationToken(verificationToken);
-    setActiveTab('org-login');
+
+    if (verificationToken) {
+      setPendingEmailVerificationToken(verificationToken);
+      setActiveTab('org-login');
+    }
+    if (resetToken) {
+      setPendingPasswordResetToken(resetToken);
+      setShowPasswordReset(true);
+      setShowOrgSignup(false);
+      setActiveTab('org-login');
+    }
   }, []);
 
   useEffect(() => {
@@ -3105,6 +3177,7 @@ export default function App() {
                 <p className="text-xs text-slate-500">Log in to your private multi-tenant organization dashboard with RBAC enforcement.</p>
               </div>
 
+              {!showPasswordReset && !pendingPasswordResetToken && (
               <form onSubmit={handleOrgLogin} className="space-y-4 text-xs">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Organization workspace slug</label>
@@ -3144,8 +3217,8 @@ export default function App() {
                   />
                 </div>
 
-                <div className="flex justify-end text-slate-600 pt-1">
-                  <span className="text-slate-500">Password recovery is not enabled yet. Contact your organization owner.</span>
+                <div className="flex justify-end pt-1">
+                  <button type="button" onClick={() => { setPasswordResetEmail(orgLoginEmail); setPasswordResetError(''); setPasswordResetMessage(''); setShowOrgSignup(false); setShowPasswordReset(true); }} className="font-bold text-blue-700 hover:underline">Forgot password?</button>
                 </div>
                 {orgLoginError && (
                   <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-700">{orgLoginError}</p>
@@ -3162,6 +3235,46 @@ export default function App() {
                   </button>
                 </div>
               </form>
+              )}
+
+              {showPasswordReset && !pendingPasswordResetToken && (
+                <form onSubmit={handleRequestPasswordReset} className="space-y-4 border-t border-slate-200 pt-5 text-xs">
+                  <div>
+                    <h3 className="text-lg font-extrabold text-slate-900">Recover your account</h3>
+                    <p className="mt-1 text-slate-500">Enter the verified account email. If it matches an active account, we will send a one-time reset link.</p>
+                  </div>
+                  <div>
+                    <label htmlFor="password-reset-email" className="mb-1 block font-bold text-slate-700">Account email address</label>
+                    <input id="password-reset-email" type="email" required maxLength={254} autoComplete="email" value={passwordResetEmail} onChange={(e) => setPasswordResetEmail(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3" />
+                  </div>
+                  {passwordResetError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-700">{passwordResetError}</p>}
+                  {passwordResetMessage && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-800">{passwordResetMessage}</p>}
+                  <button type="submit" disabled={passwordResetBusy} className="w-full rounded-xl bg-blue-900 py-3 font-bold text-white disabled:opacity-60">{passwordResetBusy ? 'Requesting reset...' : 'Send password reset link'}</button>
+                  <button type="button" onClick={() => { setShowPasswordReset(false); setPasswordResetError(''); }} className="w-full py-2 font-bold text-slate-600">Back to sign in</button>
+                </form>
+              )}
+
+              {pendingPasswordResetToken && (
+                <form onSubmit={handleConfirmPasswordReset} className="space-y-4 border-t border-slate-200 pt-5 text-xs">
+                  <div>
+                    <h3 className="text-lg font-extrabold text-slate-900">Choose a new password</h3>
+                    <p className="mt-1 text-slate-500">Your reset link is one-time and expires after 30 minutes. Successful reset signs out all existing sessions.</p>
+                  </div>
+                  <div>
+                    <label htmlFor="reset-new-password" className="mb-1 block font-bold text-slate-700">New password (12–256 characters)</label>
+                    <input id="reset-new-password" type="password" required minLength={12} maxLength={256} autoComplete="new-password" value={passwordResetNewPassword} onChange={(e) => setPasswordResetNewPassword(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3" />
+                  </div>
+                  <div>
+                    <label htmlFor="reset-confirm-password" className="mb-1 block font-bold text-slate-700">Confirm new password</label>
+                    <input id="reset-confirm-password" type="password" required minLength={12} maxLength={256} autoComplete="new-password" value={passwordResetConfirmPassword} onChange={(e) => setPasswordResetConfirmPassword(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3" />
+                  </div>
+                  {passwordResetError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-700">{passwordResetError}</p>}
+                  <button type="submit" disabled={passwordResetConfirmBusy} className="w-full rounded-xl bg-blue-900 py-3 font-bold text-white disabled:opacity-60">{passwordResetConfirmBusy ? 'Updating password...' : 'Update password'}</button>
+                  <button type="button" onClick={() => { setPendingPasswordResetToken(''); setShowPasswordReset(true); setPasswordResetError(''); }} className="w-full py-2 font-bold text-slate-600">Request a new reset link</button>
+                </form>
+              )}
+
+              {passwordResetMessage && !showPasswordReset && !pendingPasswordResetToken && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{passwordResetMessage}</p>}
 
               {invitationAcceptMessage && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{invitationAcceptMessage}</p>}
               {emailVerificationNotice && <p role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">{emailVerificationNotice}</p>}

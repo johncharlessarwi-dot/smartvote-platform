@@ -118,7 +118,8 @@ model User {
   auditLogs       AuditLog[]
   sentInvitations Invitation[] @relation("InvitationSender")
   acceptedInvitations Invitation[] @relation("InvitationAccepter")
-  emailVerificationTokens EmailVerificationToken[]
+  emailVerificationToken  EmailVerificationToken?
+  passwordResetToken      PasswordResetToken?
 }
 
 model Membership {
@@ -324,12 +325,21 @@ model Invitation {
 
 model EmailVerificationToken {
   id        String   @id @default(cuid())
-  userId    String
+  userId    String   @unique
   tokenHash String   @unique
   expiresAt DateTime
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
 
-  @@index([userId, expiresAt])
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
