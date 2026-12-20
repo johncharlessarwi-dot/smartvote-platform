@@ -1588,6 +1588,62 @@ export default function App() {
                 </form>
               )}
             </section>
+            {['OWNER', 'ADMIN'].includes(orgAuthUser.membershipRole) && (
+              <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4" aria-labelledby="tenant-mfa-title">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 id="tenant-mfa-title" className="text-lg font-extrabold text-slate-900">Account security · Multi-factor authentication</h2>
+                    <p className="mt-1 text-sm text-slate-500">Protect organization owner and administrator access with a TOTP authenticator app.</p>
+                  </div>
+                  {mfaStatus && <span className={mfaStatus.enabled ? "rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800" : "rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800"}>{mfaStatus.enabled ? "MFA ENABLED" : "MFA NOT ENABLED"}</span>}
+                </div>
+                {mfaLoading && <p role="status" className="text-sm text-slate-500">Checking MFA status...</p>}
+                {mfaStatus?.requiredForAdminActions && !mfaStatus.enabled && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">MFA is required for privileged organization actions. Enroll this account to unlock administration.</p>}
+                {!mfaStatus?.setupAvailable && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">MFA setup is unavailable until the server has a valid MFA_ENCRYPTION_KEY.</p>}
+                {mfaStatus?.enabled ? (
+                  <form onSubmit={handleDisableMfa} className="grid gap-3 md:grid-cols-[1fr_auto]">
+                    <div>
+                      <label htmlFor="mfa-disable-code" className="mb-1 block text-xs font-bold text-slate-700">Authenticator or unused recovery code</label>
+                      <input id="mfa-disable-code" required value={mfaDisableCode} onChange={(e) => setMfaDisableCode(e.target.value)} autoComplete="one-time-code" className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-sm" placeholder="Enter current code" />
+                    </div>
+                    <div className="flex items-end">
+                      <button type="submit" disabled={mfaBusy} className="w-full rounded-xl border border-red-200 bg-red-50 px-5 py-3 text-xs font-bold text-red-700 disabled:opacity-60">{mfaBusy ? "Updating..." : "Disable MFA"}</button>
+                    </div>
+                  </form>
+                ) : mfaSecret ? (
+                  <div className="space-y-4">
+                    <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 space-y-2">
+                      <p className="text-xs font-bold text-blue-900">1. Add this account to your authenticator app</p>
+                      <p className="text-xs text-blue-800">Enter the secret manually in an authenticator app using time-based one-time passwords (TOTP).</p>
+                      <code className="block break-all rounded-lg bg-white p-3 font-mono text-sm text-slate-900">{mfaSecret}</code>
+                      <label htmlFor="mfa-otpauth-uri" className="block text-[11px] font-bold text-blue-900">Provisioning URI (optional)</label>
+                      <textarea id="mfa-otpauth-uri" readOnly rows={2} value={mfaOtpauthUri} className="w-full rounded-lg border border-blue-100 bg-white p-2 font-mono text-[10px] text-slate-600" />
+                    </div>
+                    <form onSubmit={handleEnableMfa} className="grid gap-3 md:grid-cols-[1fr_auto]">
+                      <div>
+                        <label htmlFor="mfa-setup-code" className="mb-1 block text-xs font-bold text-slate-700">2. Enter the current six-digit code</label>
+                        <input id="mfa-setup-code" required pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" value={mfaSetupCode} onChange={(e) => setMfaSetupCode(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-sm" placeholder="000000" />
+                      </div>
+                      <div className="flex items-end">
+                        <button type="submit" disabled={mfaBusy} className="w-full rounded-xl bg-blue-900 px-5 py-3 text-xs font-bold text-white disabled:opacity-60">{mfaBusy ? "Verifying..." : "Verify and enable MFA"}</button>
+                      </div>
+                    </form>
+                  </div>
+                ) : (
+                  <button type="button" onClick={handleStartMfaSetup} disabled={mfaBusy || mfaLoading || !mfaStatus?.setupAvailable} className="rounded-xl bg-blue-900 px-5 py-3 text-xs font-bold text-white disabled:opacity-60">{mfaBusy ? "Preparing setup..." : "Set up authenticator MFA"}</button>
+                )}
+                {mfaRecoveryCodes.length > 0 && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-2">
+                    <h3 className="text-sm font-extrabold text-amber-900">Save your recovery codes now</h3>
+                    <p className="text-xs text-amber-800">Each code works once. SmartVote stores only hashes and cannot show these codes again.</p>
+                    <textarea readOnly rows={5} value={mfaRecoveryCodes.join('\n')} className="w-full rounded-lg border border-amber-200 bg-white p-3 font-mono text-sm text-slate-900" />
+                    <button type="button" onClick={() => navigator.clipboard.writeText(mfaRecoveryCodes.join('\n')).then(() => setMfaMessage('Recovery codes copied. Store them in a safe place.')).catch(() => setMfaError('Copy was unavailable. Select and copy the codes manually.'))} className="text-xs font-bold text-amber-900 underline">Copy recovery codes</button>
+                  </div>
+                )}
+                {mfaError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{mfaError}</p>}
+                {mfaMessage && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{mfaMessage}</p>}
+              </section>
+            )}
             <div className="grid gap-4 md:grid-cols-2">
               <div className="rounded-2xl border border-slate-200 bg-white p-6">
                 <h2 className="font-bold text-slate-900">Organization identity</h2>
