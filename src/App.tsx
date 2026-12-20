@@ -61,6 +61,15 @@ export default function App() {
   const [orgLoginOrganizationSlug, setOrgLoginOrganizationSlug] = useState('');
   const [orgLoginError, setOrgLoginError] = useState('');
   const [orgLoginBusy, setOrgLoginBusy] = useState(false);
+  const [showPasswordReset, setShowPasswordReset] = useState(false);
+  const [passwordResetEmail, setPasswordResetEmail] = useState('');
+  const [passwordResetBusy, setPasswordResetBusy] = useState(false);
+  const [passwordResetConfirmBusy, setPasswordResetConfirmBusy] = useState(false);
+  const [passwordResetError, setPasswordResetError] = useState('');
+  const [passwordResetMessage, setPasswordResetMessage] = useState('');
+  const [pendingPasswordResetToken, setPendingPasswordResetToken] = useState('');
+  const [passwordResetNewPassword, setPasswordResetNewPassword] = useState('');
+  const [passwordResetConfirmPassword, setPasswordResetConfirmPassword] = useState('');
   const [showOrgSignup, setShowOrgSignup] = useState(false);
   const [orgSignupName, setOrgSignupName] = useState('');
   const [orgSignupSlug, setOrgSignupSlug] = useState('');
@@ -237,6 +246,58 @@ export default function App() {
       setPendingEmailVerificationToken('');
     } catch (error) {
       setEmailVerificationNotice(error instanceof Error ? error.message : 'Email verification failed.');
+    }
+  };
+
+
+  const handleRequestPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordResetError('');
+    setPasswordResetMessage('');
+    setPasswordResetBusy(true);
+    try {
+      const response = await fetch('/api/auth/password-reset/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: passwordResetEmail })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Password recovery could not be requested.');
+      setPasswordResetMessage(result.message || 'If a verified account matches, reset instructions will be sent.');
+    } catch (error) {
+      setPasswordResetError(error instanceof Error ? error.message : 'Password recovery could not be requested.');
+    } finally {
+      setPasswordResetBusy(false);
+    }
+  };
+
+  const handleConfirmPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordResetError('');
+    setPasswordResetMessage('');
+    if (passwordResetNewPassword !== passwordResetConfirmPassword) {
+      setPasswordResetError('The new passwords do not match.');
+      return;
+    }
+    setPasswordResetConfirmBusy(true);
+    try {
+      const response = await fetch('/api/auth/password-reset/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: pendingPasswordResetToken, password: passwordResetNewPassword })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Password could not be reset.');
+      setPasswordResetMessage(result.message || 'Password updated. Sign in with your new password.');
+      setPasswordResetNewPassword('');
+      setPasswordResetConfirmPassword('');
+      setPendingPasswordResetToken('');
+      setShowPasswordReset(false);
+      setOrgLoginEmail(passwordResetEmail || orgLoginEmail);
+    } catch (error) {
+      setPasswordResetError(error instanceof Error ? error.message : 'Password could not be reset.');
+    } finally {
+      setPasswordResetConfirmBusy(false);
     }
   };
 
