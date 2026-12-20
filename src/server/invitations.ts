@@ -95,6 +95,10 @@ router.patch(
 
     const nextRole = body.role;
     const nextStatus = body.status;
+    if (nextRole === undefined && nextStatus === undefined) {
+      res.status(400).json({ error: "At least one membership field must be provided." });
+      return;
+    }
     if (nextRole !== undefined && !inviteRoles.includes(nextRole as typeof inviteRoles[number])) {
       res.status(400).json({ error: "The requested membership role is not assignable." });
       return;
@@ -354,18 +358,24 @@ router.post("/invitations/accept", requireTrustedOrigin, async (req: Request, re
   }
 
   const tokenHash = sha256(token);
-  const invitation = await prisma.invitation.findUnique({
-    where: { tokenHash },
-    select: {
-      id: true,
-      email: true,
-      role: true,
-      status: true,
-      expiresAt: true,
-      organizationId: true,
-      organization: { select: { id: true, name: true, slug: true, status: true } },
-    },
-  }).catch(() => null);
+  let invitation;
+  try {
+    invitation = await prisma.invitation.findUnique({
+      where: { tokenHash },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        status: true,
+        expiresAt: true,
+        organizationId: true,
+        organization: { select: { id: true, name: true, slug: true, status: true } },
+      },
+    });
+  } catch {
+    res.status(503).json({ error: "Invitation service is temporarily unavailable." });
+    return;
+  }
 
   if (!invitation) {
     res.status(404).json({ error: "Invitation token is invalid." });
