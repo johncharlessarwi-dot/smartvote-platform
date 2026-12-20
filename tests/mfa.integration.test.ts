@@ -136,7 +136,7 @@ test("privileged-account MFA challenges login, consumes recovery codes and enfor
     const totpLogin = await login(generateTotpCode(setupBody.secret));
     assert.equal(totpLogin.status, 200);
 
-    const recoveryCode = enabledBody.recoveryCodes[0];
+    const recoveryCode = enabledBody.recoveryCodes[0]!;
     const recoveryLogin = await login(recoveryCode);
     assert.equal(recoveryLogin.status, 200);
 
