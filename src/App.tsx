@@ -81,6 +81,21 @@ export default function App() {
   const [tenantCandidateErrors, setTenantCandidateErrors] = useState<Record<string, string>>({});
   const [tenantCandidates, setTenantCandidates] = useState<Record<string, any[]>>({});
   const [tenantCandidatesLoadingFor, setTenantCandidatesLoadingFor] = useState<string | null>(null);
+  const [tenantMembers, setTenantMembers] = useState<any[]>([]);
+  const [tenantInvitations, setTenantInvitations] = useState<any[]>([]);
+  const [tenantAccessLoading, setTenantAccessLoading] = useState(false);
+  const [tenantAccessError, setTenantAccessError] = useState('');
+  const [tenantInvitationEmail, setTenantInvitationEmail] = useState('');
+  const [tenantInvitationRole, setTenantInvitationRole] = useState('VOTER');
+  const [tenantInvitationToken, setTenantInvitationToken] = useState('');
+  const [tenantInvitationCreating, setTenantInvitationCreating] = useState(false);
+  const [tenantInvitationCopied, setTenantInvitationCopied] = useState(false);
+  const [invitationAcceptToken, setInvitationAcceptToken] = useState('');
+  const [invitationAcceptName, setInvitationAcceptName] = useState('');
+  const [invitationAcceptPassword, setInvitationAcceptPassword] = useState('');
+  const [invitationAcceptBusy, setInvitationAcceptBusy] = useState(false);
+  const [invitationAcceptError, setInvitationAcceptError] = useState('');
+  const [invitationAcceptMessage, setInvitationAcceptMessage] = useState('');
   const [orgDashboardSubTab, setOrgDashboardSubTab] = useState<'overview' | 'elections' | 'candidates' | 'voters' | 'campaigns' | 'reports' | 'notifications' | 'audit-logs' | 'settings'>('overview');
 
   const handleOrgLogin = async (e: React.FormEvent) => {
@@ -181,6 +196,90 @@ export default function App() {
       setTenantElectionsError(error instanceof Error ? error.message : 'Election could not be created.');
     } finally {
       setTenantElectionCreating(false);
+    }
+  };
+
+  const handleCreateTenantInvitation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTenantAccessError('');
+    setTenantInvitationToken('');
+    setTenantInvitationCreating(true);
+    try {
+      const response = await fetch('/api/tenant/invitations', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: tenantInvitationEmail, role: tenantInvitationRole })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Invitation could not be created.');
+      setTenantInvitationToken(result.token);
+      setTenantInvitationEmail('');
+      const listResponse = await fetch('/api/tenant/invitations', { credentials: 'include' });
+      const listResult = await listResponse.json().catch(() => ({}));
+      if (listResponse.ok) setTenantInvitations(listResult.invitations || []);
+    } catch (error) {
+      setTenantAccessError(error instanceof Error ? error.message : 'Invitation could not be created.');
+    } finally {
+      setTenantInvitationCreating(false);
+    }
+  };
+
+  const handleCopyTenantInvitation = async () => {
+    if (!tenantInvitationToken) return;
+    try {
+      await navigator.clipboard.writeText(tenantInvitationToken);
+      setTenantInvitationCopied(true);
+    } catch {
+      setTenantAccessError('Copy failed. Select and copy the invitation token manually.');
+    }
+  };
+
+  const handleRevokeTenantInvitation = async (invitationId: string) => {
+    try {
+      const response = await fetch(`/api/tenant/invitations/${invitationId}/revoke`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Invitation could not be revoked.');
+      setTenantInvitations((current) => current.map((invitation) =>
+        invitation.id === invitationId ? result.invitation : invitation
+      ));
+    } catch (error) {
+      setTenantAccessError(error instanceof Error ? error.message : 'Invitation could not be revoked.');
+    }
+  };
+
+  const handleAcceptTenantInvitation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setInvitationAcceptError('');
+    setInvitationAcceptMessage('');
+    setInvitationAcceptBusy(true);
+    try {
+      const response = await fetch('/api/invitations/accept', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token: invitationAcceptToken,
+          fullName: invitationAcceptName,
+          password: invitationAcceptPassword
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Invitation could not be accepted.');
+      setOrgLoginOrganizationSlug(result.organization.slug);
+      setOrgLoginEmail(result.user.email);
+      setInvitationAcceptToken('');
+      setInvitationAcceptPassword('');
+      setInvitationAcceptMessage('Invitation accepted. Sign in with your existing password, or the password you created during acceptance.');
+      setActiveTab('org-login');
+    } catch (error) {
+      setInvitationAcceptError(error instanceof Error ? error.message : 'Invitation could not be accepted.');
+    } finally {
+      setInvitationAcceptBusy(false);
     }
   };
 
@@ -541,6 +640,42 @@ export default function App() {
 
     return () => { cancelled = true; };
   }, [orgAuthUser.loggedIn, orgAuthUser.orgId]);
+
+  useEffect(() => {
+    if (!orgAuthUser.loggedIn || !['OWNER', 'ADMIN'].includes(orgAuthUser.membershipRole)) {
+      setTenantMembers([]);
+      setTenantInvitations([]);
+      return;
+    }
+
+    let cancelled = false;
+    setTenantAccessLoading(true);
+    setTenantAccessError('');
+    Promise.all([
+      fetch('/api/tenant/members', { credentials: 'include' }),
+      fetch('/api/tenant/invitations', { credentials: 'include' })
+    ])
+      .then(async ([membersResponse, invitationsResponse]) => {
+        const [membersResult, invitationsResult] = await Promise.all([
+          membersResponse.json().catch(() => ({})),
+          invitationsResponse.json().catch(() => ({}))
+        ]);
+        if (!membersResponse.ok) throw new Error(membersResult.error || 'Could not load organization members.');
+        if (!invitationsResponse.ok) throw new Error(invitationsResult.error || 'Could not load organization invitations.');
+        if (!cancelled) {
+          setTenantMembers(membersResult.members || []);
+          setTenantInvitations(invitationsResult.invitations || []);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) setTenantAccessError(error instanceof Error ? error.message : 'Could not load organization access.');
+      })
+      .finally(() => {
+        if (!cancelled) setTenantAccessLoading(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [orgAuthUser.loggedIn, orgAuthUser.orgId, orgAuthUser.membershipRole]);
 
   // Handler to create organization with Super Admin checks
   const handleCreateOrg = (e: React.FormEvent) => {
