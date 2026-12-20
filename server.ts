@@ -110,8 +110,8 @@ app.use("/api", authRouter);
 app.use("/api", electionRouter);
 
 // Legacy mock APIs are intentionally unavailable in production. Only endpoints
-// backed by the database-backed identity foundation are exposed until each
-// remaining SaaS module has a persistent, tenant-scoped implementation.
+// backed by database-backed identity, tenant context and draft election
+// management are exposed until each remaining SaaS module is implemented.
 const productionApiAllowlist = new Set([
   "/architecture",
   "/auth/login",
