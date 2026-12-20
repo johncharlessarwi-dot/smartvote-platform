@@ -61,6 +61,8 @@ export default function App() {
   const [orgLoginOrganizationSlug, setOrgLoginOrganizationSlug] = useState('');
   const [orgLoginError, setOrgLoginError] = useState('');
   const [orgLoginBusy, setOrgLoginBusy] = useState(false);
+  const [mfaRequired, setMfaRequired] = useState(false);
+  const [mfaCode, setMfaCode] = useState('');
   const [showPasswordReset, setShowPasswordReset] = useState(false);
   const [passwordResetEmail, setPasswordResetEmail] = useState('');
   const [passwordResetBusy, setPasswordResetBusy] = useState(false);
@@ -139,13 +141,17 @@ export default function App() {
         body: JSON.stringify({
           email: orgLoginEmail,
           password: orgLoginPassword,
-          organizationSlug: orgLoginOrganizationSlug
+          organizationSlug: orgLoginOrganizationSlug,
+          ...(mfaCode ? { mfaCode } : {})
         })
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
+        if (result.code === 'MFA_REQUIRED') setMfaRequired(true);
         throw new Error(result.error || 'Sign-in could not be completed.');
       }
+      setMfaRequired(false);
+      setMfaCode('');
 
       const roleMap: Record<string, 'SUPER_ADMIN' | 'ORGANIZATION_ADMIN' | 'ORGANIZATION_MANAGER' | 'ELECTION_OFFICER' | 'VIEWER'> = {
         OWNER: 'ORGANIZATION_ADMIN',
@@ -3216,6 +3222,23 @@ export default function App() {
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-mono"
                   />
                 </div>
+                {mfaRequired && (
+                  <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 space-y-2">
+                    <label htmlFor="org-login-mfa-code" className="block font-bold text-blue-900">Authenticator code or unused recovery code</label>
+                    <input
+                      id="org-login-mfa-code"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      required
+                      value={mfaCode}
+                      onChange={(e) => setMfaCode(e.target.value)}
+                      placeholder="6-digit code"
+                      className="w-full rounded-xl border border-blue-200 bg-white p-3 font-mono"
+                    />
+                    <p className="text-[11px] text-blue-800">Use your authenticator app or one of your saved recovery codes.</p>
+                  </div>
+                )}
 
                 <div className="flex justify-end pt-1">
                   <button type="button" onClick={() => { setPasswordResetEmail(orgLoginEmail); setPasswordResetError(''); setPasswordResetMessage(''); setShowOrgSignup(false); setShowPasswordReset(true); }} className="font-bold text-blue-700 hover:underline">Forgot password?</button>
