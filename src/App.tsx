@@ -318,6 +318,8 @@ export default function App() {
   };
 
   const handleOrgLogout = async () => {
+    setMfaRequired(false);
+    setMfaCode('');
     try {
       await fetch('/api/auth/logout', {
         method: 'POST',
@@ -3377,7 +3379,7 @@ export default function App() {
                     required
                     autoComplete="organization"
                     value={orgLoginOrganizationSlug}
-                    onChange={(e) => setOrgLoginOrganizationSlug(e.target.value.toLowerCase())}
+                    onChange={(e) => { setOrgLoginOrganizationSlug(e.target.value.toLowerCase()); setMfaRequired(false); setMfaCode(''); }}
                     placeholder="e.g. mwenge-catholic-university"
                     pattern="[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-semibold text-slate-800"
@@ -3391,7 +3393,7 @@ export default function App() {
                     required
                     autoComplete="username"
                     value={orgLoginEmail}
-                    onChange={(e) => setOrgLoginEmail(e.target.value)}
+                    onChange={(e) => { setOrgLoginEmail(e.target.value); setMfaRequired(false); setMfaCode(''); }}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-medium"
                   />
                 </div>
