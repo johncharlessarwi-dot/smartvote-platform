@@ -2,7 +2,9 @@ import {
   createHash,
   createHmac,
   createCipheriv,
+  createDecipheriv,
   randomBytes,
+  timingSafeEqual,
 } from "node:crypto";
 import { Router, type Request, type Response } from "express";
 import { prisma } from "./db";
@@ -44,7 +46,7 @@ function ballotKeys(): { encryption: Buffer; integrity: Buffer } | null {
   return { encryption: encryptionKey, integrity: integrityKey };
 }
 
-function encryptBallot(payload: unknown): { encryptedPayload: string; integrityDigest: string } | null {
+export function encryptBallot(payload: unknown): { encryptedPayload: string; integrityDigest: string } | null {
   const keys = ballotKeys();
   if (!keys) return null;
   const iv = randomBytes(12);
@@ -55,6 +57,30 @@ function encryptBallot(payload: unknown): { encryptedPayload: string; integrityD
   const encryptedPayload = ["v1", iv.toString("base64url"), tag.toString("base64url"), ciphertext.toString("base64url")].join(".");
   const integrityDigest = createHmac("sha256", keys.integrity).update(encryptedPayload).digest("hex");
   return { encryptedPayload, integrityDigest };
+}
+
+export function decryptBallot(encryptedPayload: string, integrityDigest: string): unknown | null {
+  try {
+    const keys = ballotKeys();
+    if (!keys || !/^[a-fA-F0-9]{64}$/.test(integrityDigest)) return null;
+    const expectedDigest = createHmac("sha256", keys.integrity).update(encryptedPayload).digest();
+    const suppliedDigest = Buffer.from(integrityDigest, "hex");
+    if (!timingSafeEqual(expectedDigest, suppliedDigest)) return null;
+
+    const [version, ivValue, tagValue, ciphertextValue] = encryptedPayload.split(".");
+    if (version !== "v1" || !ivValue || !tagValue || !ciphertextValue) return null;
+    const iv = Buffer.from(ivValue, "base64url");
+    const tag = Buffer.from(tagValue, "base64url");
+    const ciphertext = Buffer.from(ciphertextValue, "base64url");
+    if (iv.length !== 12 || tag.length !== 16 || ciphertext.length === 0) return null;
+
+    const decipher = createDecipheriv("aes-256-gcm", keys.encryption, iv);
+    decipher.setAuthTag(tag);
+    const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
+    return JSON.parse(plaintext) as unknown;
+  } catch {
+    return null;
+  }
 }
 
 async function consumeBallotAttempt(userId: string, electionId: string, ip: string): Promise<boolean> {
