@@ -647,6 +647,31 @@ export default function App() {
   };
 
   useEffect(() => {
+    const currentUrl = new URL(window.location.href);
+    const verificationToken = currentUrl.searchParams.get('verifyEmail');
+    if (!verificationToken) return;
+
+    currentUrl.searchParams.delete('verifyEmail');
+    window.history.replaceState({}, document.title, currentUrl.pathname + currentUrl.search + currentUrl.hash);
+
+    fetch('/api/auth/verify-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: verificationToken })
+    })
+      .then(async (response) => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Email verification failed.');
+        setEmailVerificationNotice(result.message || 'Email verified. You can now sign in.');
+        setActiveTab('org-login');
+      })
+      .catch((error) => {
+        setEmailVerificationNotice(error instanceof Error ? error.message : 'Email verification failed.');
+        setActiveTab('org-login');
+      });
+  }, []);
+
+  useEffect(() => {
     if (import.meta.env.DEV) {
       fetch('/api/results/live/el-1')
         .then(res => res.json())
