@@ -8,6 +8,10 @@ import {
 } from "./auth";
 
 const router = Router();
+router.use((_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
 const electionManagers = ["OWNER", "ADMIN", "ELECTION_OFFICER"] as const;
 
 function bodyRecord(body: unknown): Record<string, unknown> | null {
@@ -18,6 +22,11 @@ function bodyRecord(body: unknown): Record<string, unknown> | null {
 function parseDate(value: unknown): { valid: boolean; value: Date | null } {
   if (value === null || value === "") return { valid: true, value: null };
   if (typeof value !== "string" || value.length > 64 || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) {
+    return { valid: false, value: null };
+  }
+  const datePart = value.slice(0, 10);
+  const calendarDate = new Date(`${datePart}T00:00:00.000Z`);
+  if (Number.isNaN(calendarDate.getTime()) || calendarDate.toISOString().slice(0, 10) !== datePart) {
     return { valid: false, value: null };
   }
   const date = new Date(value);
