@@ -6,6 +6,7 @@ import test from "node:test";
 import { authRouter } from "../src/server/auth";
 import { electionRouter } from "../src/server/elections";
 import { ballotRouter, decryptBallot } from "../src/server/ballots";
+import { voterCandidateRouter } from "../src/server/voters-candidates";
 import { prisma } from "../src/server/db";
 import { hashPassword } from "../src/server/password";
 
@@ -84,6 +85,7 @@ test("launched elections accept one encrypted ballot from an eligible tenant vot
     app.use(express.json());
     app.use("/api", authRouter);
     app.use("/api", electionRouter);
+    app.use("/api", voterCandidateRouter);
     app.use("/api", ballotRouter);
     server = app.listen(0);
     await new Promise<void>((resolve, reject) => {
