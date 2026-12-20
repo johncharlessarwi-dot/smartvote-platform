@@ -58,31 +58,77 @@ export default function App() {
 
   const [orgLoginEmail, setOrgLoginEmail] = useState('');
   const [orgLoginPassword, setOrgLoginPassword] = useState('');
-  const [orgLoginRole, setOrgLoginRole] = useState<'ORGANIZATION_ADMIN' | 'ORGANIZATION_MANAGER' | 'ELECTION_OFFICER' | 'VIEWER'>('ORGANIZATION_ADMIN');
-  const [orgLoginOrgId, setOrgLoginOrgId] = useState('org-1');
+  const [orgLoginOrganizationSlug, setOrgLoginOrganizationSlug] = useState('');
+  const [orgLoginError, setOrgLoginError] = useState('');
+  const [orgLoginBusy, setOrgLoginBusy] = useState(false);
   const [orgDashboardSubTab, setOrgDashboardSubTab] = useState<'overview' | 'elections' | 'candidates' | 'voters' | 'campaigns' | 'reports' | 'notifications' | 'audit-logs' | 'settings'>('overview');
 
-  const handleOrgLogin = (e: React.FormEvent) => {
+  const handleOrgLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Fail closed until real server-side authentication and tenant membership exist.
-    alert('Organization sign-in is unavailable in this prototype. No session was created. Configure server-side authentication before enabling organization access.');
+    setOrgLoginError('');
+    setOrgLoginBusy(true);
+
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: orgLoginEmail,
+          password: orgLoginPassword,
+          organizationSlug: orgLoginOrganizationSlug
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result.error || 'Sign-in could not be completed.');
+      }
+
+      const roleMap: Record<string, 'SUPER_ADMIN' | 'ORGANIZATION_ADMIN' | 'ORGANIZATION_MANAGER' | 'ELECTION_OFFICER' | 'VIEWER'> = {
+        OWNER: 'ORGANIZATION_ADMIN',
+        ADMIN: 'ORGANIZATION_ADMIN',
+        ELECTION_OFFICER: 'ELECTION_OFFICER',
+        AUDITOR: 'VIEWER',
+        VOTER: 'VIEWER',
+        CANDIDATE: 'VIEWER'
+      };
+      setOrgAuthUser({
+        loggedIn: true,
+        orgId: result.organization.id,
+        orgName: result.organization.name,
+        username: result.user.fullName,
+        role: roleMap[result.role] || 'VIEWER',
+        email: result.user.email,
+        token: ''
+      });
+      setSelectedOrgContext(result.organization.id);
+      setActiveTab('org-dashboard');
+    } catch (error) {
+      setOrgLoginError(error instanceof Error ? error.message : 'Sign-in failed. Please try again.');
+    } finally {
+      setOrgLoginBusy(false);
+    }
   };
 
-  const handleOrgLogout = () => {
-    setAuditLogsList([
-      { id: "log-" + (auditLogsList.length + 1), userId: orgAuthUser.username, organizationId: orgAuthUser.orgId, action: "ORGANIZATION_LOGOUT", description: `Logged out from organization ${orgAuthUser.orgName}`, ip: "127.0.0.1", timestamp: new Date().toISOString().replace('T', ' ').substring(0, 16) },
-      ...auditLogsList
-    ]);
-    setOrgAuthUser({
-      loggedIn: false,
-      orgId: '',
-      orgName: '',
-      username: '',
-      role: 'VIEWER',
-      email: '',
-      token: ''
-    });
-    setActiveTab('org-login');
+  const handleOrgLogout = async () => {
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' }
+      });
+    } finally {
+      setOrgAuthUser({
+        loggedIn: false,
+        orgId: '',
+        orgName: '',
+        username: '',
+        role: 'VIEWER',
+        email: '',
+        token: ''
+      });
+      setActiveTab('org-login');
+    }
   };
 
   // Clubs State with Organization Context
@@ -2163,23 +2209,25 @@ export default function App() {
 
               <form onSubmit={handleOrgLogin} className="space-y-4 text-xs">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Select Organization</label>
-                  <select
-                    value={orgLoginOrgId}
-                    onChange={(e) => setOrgLoginOrgId(e.target.value)}
+                  <label className="block font-bold text-slate-700 mb-1">Organization workspace slug</label>
+                  <input
+                    type="text"
+                    required
+                    autoComplete="organization"
+                    value={orgLoginOrganizationSlug}
+                    onChange={(e) => setOrgLoginOrganizationSlug(e.target.value.toLowerCase())}
+                    placeholder="e.g. mwenge-catholic-university"
+                    pattern="[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-semibold text-slate-800"
-                  >
-                    {adminOrgs.map(org => (
-                      <option key={org.id} value={org.id}>{org.name} ({org.status})</option>
-                    ))}
-                  </select>
+                  />
                 </div>
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Official Email or Username</label>
                   <input
-                    type="text"
+                    type="email"
                     required
+                    autoComplete="username"
                     value={orgLoginEmail}
                     onChange={(e) => setOrgLoginEmail(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-medium"
@@ -2187,54 +2235,39 @@ export default function App() {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Secure Password (Bcrypt Hashed)</label>
+                  <label className="block font-bold text-slate-700 mb-1">Password</label>
                   <input
                     type="password"
                     required
+                    autoComplete="current-password"
                     value={orgLoginPassword}
                     onChange={(e) => setOrgLoginPassword(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-mono"
                   />
                 </div>
 
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Assigned Role</label>
-                  <select
-                    value={orgLoginRole}
-                    onChange={(e: any) => setOrgLoginRole(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-semibold text-slate-800"
-                  >
-                    <option value="ORGANIZATION_ADMIN">ORGANIZATION_ADMIN (Full Tenant Control)</option>
-                    <option value="ORGANIZATION_MANAGER">ORGANIZATION_MANAGER (Assist Admin & Voters)</option>
-                    <option value="ELECTION_OFFICER">ELECTION_OFFICER (Manage Voting & Verify)</option>
-                    <option value="VIEWER">VIEWER (Read-Only Access)</option>
-                  </select>
+                <div className="flex justify-end text-slate-600 pt-1">
+                  <span className="text-slate-500">Password recovery is not enabled yet. Contact your organization owner.</span>
                 </div>
-
-                <div className="flex items-center justify-between text-slate-600 pt-1">
-                  <label className="flex items-center space-x-2 cursor-pointer">
-                    <input type="checkbox" defaultChecked className="rounded text-blue-600" />
-                    <span>Remember Me (Secure Cookie)</span>
-                  </label>
-                  <a href="#forgot" onClick={(e) => { e.preventDefault(); alert("Password reset token sent to registered organizational email."); }} className="text-blue-600 font-semibold hover:underline">
-                    Forgot Password?
-                  </a>
-                </div>
+                {orgLoginError && (
+                  <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-700">{orgLoginError}</p>
+                )}
 
                 <div className="pt-2">
                   <button
                     type="submit"
-                    className="w-full py-4 bg-blue-900 text-white font-bold rounded-xl text-xs hover:bg-blue-800 transition shadow-md flex items-center justify-center space-x-2"
+                    disabled={orgLoginBusy}
+                    className="w-full py-4 bg-blue-900 text-white font-bold rounded-xl text-xs hover:bg-blue-800 transition shadow-md flex items-center justify-center space-x-2 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <Lock className="w-4 h-4" />
-                    <span>Authenticate & Enter Dashboard</span>
+                    <span>{orgLoginBusy ? "Signing in..." : "Sign in securely"}</span>
                   </button>
                 </div>
               </form>
 
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-[11px] text-slate-500 space-y-1">
                 <p className="font-bold text-slate-700">Security Note:</p>
-                <p>Every request is validated against tenant ID headers and JWT signature verification. Cross-tenant queries return 403 Forbidden.</p>
+                <p>Sign-in uses a server-managed HttpOnly session cookie. Organization access is checked against an active database membership; client-selected roles are never trusted.</p>
               </div>
             </div>
           </div>
