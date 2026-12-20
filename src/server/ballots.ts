@@ -134,7 +134,7 @@ router.get(
         res.status(404).json({ error: "Election not found in the active organization." });
         return;
       }
-      const [eligibility, participation] = await Promise.all([
+      const [eligibility, participation, membership] = await Promise.all([
         prisma.voterEligibility.findUnique({
           where: { electionId_userId: { electionId, userId: context.userId } },
           select: { status: true },
@@ -143,6 +143,15 @@ router.get(
           where: { electionId_userId: { electionId, userId: context.userId } },
           select: { participatedAt: true },
         }),
+        prisma.membership.findFirst({
+          where: {
+            userId: context.userId,
+            organizationId: context.activeOrganizationId,
+            status: "ACTIVE",
+            role: { in: ["VOTER", "CANDIDATE"] },
+          },
+          select: { id: true },
+        }),
       ]);
       const now = Date.now();
       const withinWindow = Boolean(
@@ -150,11 +159,12 @@ router.get(
         election.startsAt.getTime() <= now &&
         election.endsAt.getTime() > now,
       );
+      const eligible = eligibility?.status === "ELIGIBLE" && Boolean(membership);
       res.json({
-        eligible: eligibility?.status === "ELIGIBLE",
+        eligible,
         hasVoted: Boolean(participation),
         participatedAt: participation?.participatedAt ?? null,
-        canVote: eligibility?.status === "ELIGIBLE" && !participation && election.status === "ACTIVE" && withinWindow,
+        canVote: eligible && !participation && election.status === "ACTIVE" && withinWindow,
       });
     } catch {
       res.status(503).json({ error: "Ballot status is temporarily unavailable." });
