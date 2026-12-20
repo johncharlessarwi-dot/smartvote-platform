@@ -3,6 +3,7 @@ import { Router, type NextFunction, type Request, type Response, type RequestHan
 import type { MembershipRole } from "@prisma/client";
 import { databaseConfigured, prisma } from "./db";
 import { verifyPassword } from "./password";
+import { verifyMfaCodeForUser } from "./mfa";
 
 const router = Router();
 router.use((_req, res, next) => {
@@ -169,7 +170,7 @@ export function requireTenantRole(...allowedRoles: MembershipRole[]): RequestHan
           status: "ACTIVE",
           organization: { is: { status: "ACTIVE" } },
         },
-        select: { role: true },
+        select: { role: true, user: { select: { mfaEnabled: true } } },
       });
 
       if (!membership) {
@@ -178,6 +179,17 @@ export function requireTenantRole(...allowedRoles: MembershipRole[]): RequestHan
       }
       if (!allowedRoles.includes(membership.role)) {
         res.status(403).json({ error: "Your organization role cannot perform this action." });
+        return;
+      }
+      if (
+        process.env.REQUIRE_ADMIN_MFA === "true" &&
+        (membership.role === "OWNER" || membership.role === "ADMIN") &&
+        !membership.user.mfaEnabled
+      ) {
+        res.status(403).json({
+          code: "MFA_SETUP_REQUIRED",
+          error: "Set up multi-factor authentication before using privileged organization actions.",
+        });
         return;
       }
 
@@ -240,6 +252,22 @@ router.post("/auth/login", requireTrustedOrigin, async (req: Request, res: Respo
     ) {
       res.status(401).json({ error: "Email, password or organization is incorrect, or the account is not verified." });
       return;
+    }
+
+    if (membership.user.mfaEnabled) {
+      const mfaCode = typeof body?.mfaCode === "string" ? body.mfaCode.trim() : "";
+      const validMfa = await verifyMfaCodeForUser(
+        membership.userId,
+        membership.user.mfaSecretEncrypted,
+        mfaCode,
+      );
+      if (!validMfa) {
+        res.status(401).json({
+          code: "MFA_REQUIRED",
+          error: mfaCode ? "Authenticator or recovery code is invalid." : "Enter your authenticator or recovery code.",
+        });
+        return;
+      }
     }
 
     const token = randomBytes(32).toString("base64url");
