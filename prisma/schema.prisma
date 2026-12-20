@@ -16,6 +16,7 @@ enum OrganizationType {
 
 enum OrganizationStatus {
   ACTIVE
+  PENDING_VERIFICATION
   SUSPENDED
   ARCHIVED
 }
@@ -117,6 +118,7 @@ model User {
   auditLogs       AuditLog[]
   sentInvitations Invitation[] @relation("InvitationSender")
   acceptedInvitations Invitation[] @relation("InvitationAccepter")
+  emailVerificationTokens EmailVerificationToken[]
 }
 
 model Membership {
@@ -317,4 +319,17 @@ model Invitation {
   @@index([email, status])
   @@index([invitedById])
   @@index([acceptedById])
+}
+
+
+model EmailVerificationToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
 }

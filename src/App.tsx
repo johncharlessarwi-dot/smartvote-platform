@@ -61,6 +61,20 @@ export default function App() {
   const [orgLoginOrganizationSlug, setOrgLoginOrganizationSlug] = useState('');
   const [orgLoginError, setOrgLoginError] = useState('');
   const [orgLoginBusy, setOrgLoginBusy] = useState(false);
+  const [showOrgSignup, setShowOrgSignup] = useState(false);
+  const [orgSignupName, setOrgSignupName] = useState('');
+  const [orgSignupSlug, setOrgSignupSlug] = useState('');
+  const [orgSignupType, setOrgSignupType] = useState('UNIVERSITY');
+  const [orgSignupOwnerName, setOrgSignupOwnerName] = useState('');
+  const [orgSignupEmail, setOrgSignupEmail] = useState('');
+  const [orgSignupPassword, setOrgSignupPassword] = useState('');
+  const [orgSignupConfirmPassword, setOrgSignupConfirmPassword] = useState('');
+  const [orgSignupBusy, setOrgSignupBusy] = useState(false);
+  const [orgSignupError, setOrgSignupError] = useState('');
+  const [orgSignupMessage, setOrgSignupMessage] = useState('');
+  const [showVerificationResend, setShowVerificationResend] = useState(false);
+  const [emailVerificationNotice, setEmailVerificationNotice] = useState('');
+  const [pendingEmailVerificationToken, setPendingEmailVerificationToken] = useState('');
   const [tenantElections, setTenantElections] = useState<any[]>([]);
   const [tenantElectionsLoading, setTenantElectionsLoading] = useState(false);
   const [tenantElectionsError, setTenantElectionsError] = useState('');
@@ -142,6 +156,82 @@ export default function App() {
       setOrgLoginError(error instanceof Error ? error.message : 'Sign-in failed. Please try again.');
     } finally {
       setOrgLoginBusy(false);
+    }
+  };
+
+
+  const handleOrganizationSignup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setOrgSignupError('');
+    setOrgSignupMessage('');
+    if (orgSignupPassword !== orgSignupConfirmPassword) {
+      setOrgSignupError('Passwords do not match.');
+      return;
+    }
+    setOrgSignupBusy(true);
+    try {
+      const response = await fetch('/api/organizations/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          organizationName: orgSignupName,
+          organizationSlug: orgSignupSlug,
+          organizationType: orgSignupType,
+          fullName: orgSignupOwnerName,
+          email: orgSignupEmail,
+          password: orgSignupPassword
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (result.code === 'VERIFICATION_DELIVERY_FAILED') setShowVerificationResend(true);
+        throw new Error(result.error || 'Organization registration could not be completed.');
+      }
+      setOrgSignupMessage(result.message || 'Organization created. Check your email to verify the owner account.');
+      setShowVerificationResend(true);
+      setOrgLoginEmail(orgSignupEmail);
+      setOrgLoginOrganizationSlug(orgSignupSlug);
+      setOrgSignupPassword('');
+      setOrgSignupConfirmPassword('');
+    } catch (error) {
+      setOrgSignupError(error instanceof Error ? error.message : 'Organization registration failed.');
+    } finally {
+      setOrgSignupBusy(false);
+    }
+  };
+
+  const handleResendOwnerVerification = async () => {
+    setOrgSignupError('');
+    setOrgSignupMessage('');
+    try {
+      const response = await fetch('/api/auth/verification/resend', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: orgSignupEmail, organizationSlug: orgSignupSlug })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Verification email could not be requested.');
+      setOrgSignupMessage(result.message || 'If the owner account is still unverified, a new email will be sent.');
+    } catch (error) {
+      setOrgSignupError(error instanceof Error ? error.message : 'Verification email could not be requested.');
+    }
+  };
+
+  const handleConfirmEmailVerification = async () => {
+    if (!pendingEmailVerificationToken) return;
+    setEmailVerificationNotice('');
+    try {
+      const response = await fetch('/api/auth/verify-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: pendingEmailVerificationToken })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Email verification failed.');
+      setEmailVerificationNotice(result.message || 'Email verified. You can now sign in.');
+      setPendingEmailVerificationToken('');
+    } catch (error) {
+      setEmailVerificationNotice(error instanceof Error ? error.message : 'Email verification failed.');
     }
   };
 
@@ -579,6 +669,17 @@ export default function App() {
       return r;
     }));
   };
+
+  useEffect(() => {
+    const currentUrl = new URL(window.location.href);
+    const verificationToken = currentUrl.searchParams.get('verifyEmail');
+    if (!verificationToken) return;
+
+    currentUrl.searchParams.delete('verifyEmail');
+    window.history.replaceState({}, document.title, currentUrl.pathname + currentUrl.search + currentUrl.hash);
+    setPendingEmailVerificationToken(verificationToken);
+    setActiveTab('org-login');
+  }, []);
 
   useEffect(() => {
     if (import.meta.env.DEV) {
@@ -2950,6 +3051,66 @@ export default function App() {
               </form>
 
               {invitationAcceptMessage && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{invitationAcceptMessage}</p>}
+              {emailVerificationNotice && <p role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">{emailVerificationNotice}</p>}
+              {pendingEmailVerificationToken && (
+                <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 space-y-3">
+                  <p>Confirm that you want to verify this organization owner email. The one-time link is not consumed until you press the button.</p>
+                  <button type="button" onClick={handleConfirmEmailVerification} className="rounded-lg bg-blue-900 px-4 py-2 font-bold text-white">Verify email address</button>
+                </div>
+              )}
+
+              {showOrgSignup && (
+                <form onSubmit={handleOrganizationSignup} className="space-y-3 border-t border-slate-200 pt-5 text-xs">
+                  <div>
+                    <h3 className="text-lg font-extrabold text-slate-900">Create an organization workspace</h3>
+                    <p className="mt-1 text-slate-500">Register a university, company, NGO or other organization. The owner must verify their email before signing in.</p>
+                  </div>
+                  <div>
+                    <label htmlFor="signup-org-name" className="mb-1 block font-bold text-slate-700">Organization name</label>
+                    <input id="signup-org-name" required minLength={2} maxLength={120} value={orgSignupName} onChange={(e) => setOrgSignupName(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3" />
+                  </div>
+                  <div>
+                    <label htmlFor="signup-org-slug" className="mb-1 block font-bold text-slate-700">Workspace slug</label>
+                    <input id="signup-org-slug" required pattern="[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?" value={orgSignupSlug} onChange={(e) => setOrgSignupSlug(e.target.value.toLowerCase())} placeholder="example-university" className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3" />
+                  </div>
+                  <div>
+                    <label htmlFor="signup-org-type" className="mb-1 block font-bold text-slate-700">Organization type</label>
+                    <select id="signup-org-type" value={orgSignupType} onChange={(e) => setOrgSignupType(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <option value="UNIVERSITY">University / College</option>
+                      <option value="COMPANY">Company</option>
+                      <option value="NGO">NGO</option>
+                      <option value="OTHER">Other organization</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="signup-owner-name" className="mb-1 block font-bold text-slate-700">Organization owner full name</label>
+                    <input id="signup-owner-name" required minLength={2} maxLength={120} autoComplete="name" value={orgSignupOwnerName} onChange={(e) => setOrgSignupOwnerName(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3" />
+                  </div>
+                  <div>
+                    <label htmlFor="signup-owner-email" className="mb-1 block font-bold text-slate-700">Owner email address</label>
+                    <input id="signup-owner-email" type="email" required maxLength={254} autoComplete="email" value={orgSignupEmail} onChange={(e) => setOrgSignupEmail(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3" />
+                  </div>
+                  <div>
+                    <label htmlFor="signup-owner-password" className="mb-1 block font-bold text-slate-700">Password (12–256 characters)</label>
+                    <input id="signup-owner-password" type="password" required minLength={12} maxLength={256} autoComplete="new-password" value={orgSignupPassword} onChange={(e) => setOrgSignupPassword(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3" />
+                  </div>
+                  <div>
+                    <label htmlFor="signup-owner-password-confirm" className="mb-1 block font-bold text-slate-700">Confirm password</label>
+                    <input id="signup-owner-password-confirm" type="password" required minLength={12} maxLength={256} autoComplete="new-password" value={orgSignupConfirmPassword} onChange={(e) => setOrgSignupConfirmPassword(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3" />
+                  </div>
+                  {orgSignupError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-700">{orgSignupError}</p>}
+                  {orgSignupMessage && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-800"><p role="status">{orgSignupMessage}</p></div>}
+                  {showVerificationResend && <button type="button" onClick={handleResendOwnerVerification} className="w-full py-2 font-bold text-blue-700 underline">Resend owner verification email</button>}
+                  <button type="submit" disabled={orgSignupBusy} className="w-full rounded-xl bg-blue-900 py-3 font-bold text-white disabled:opacity-60">{orgSignupBusy ? 'Creating workspace...' : 'Create organization workspace'}</button>
+                  <button type="button" onClick={() => setShowOrgSignup(false)} className="w-full py-2 font-bold text-slate-600 hover:text-slate-900">Back to sign in</button>
+                </form>
+              )}
+              {!showOrgSignup && (
+                <div className="border-t border-slate-200 pt-4 text-center">
+                  <button type="button" onClick={() => setShowOrgSignup(true)} className="text-xs font-bold text-blue-700 hover:underline">Create a new organization workspace</button>
+                </div>
+              )}
+
               <div className="text-center">
                 <button type="button" onClick={() => setActiveTab('invitation-accept')} className="text-xs font-bold text-blue-700 hover:underline">
                   Have an organization invitation? Accept it
@@ -2980,7 +3141,7 @@ export default function App() {
                   </span>
                 </div>
                 <h2 className="text-2xl md:text-3xl font-extrabold">{orgAuthUser.orgName} — Private Dashboard</h2>
-                <p className="text-xs text-slate-300 font-mono">Logged in as: {orgAuthUser.email} | Session JWT Active</p>
+                <p className="text-xs text-slate-300 font-mono">Logged in as: {orgAuthUser.email} | Server-managed session active</p>
               </div>
 
               <div className="flex items-center space-x-3">
