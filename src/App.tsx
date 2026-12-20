@@ -1987,7 +1987,7 @@ export default function App() {
                                   className="w-full rounded-lg border border-slate-200 p-2 text-sm"
                                 />
                                 <div className="flex justify-end">
-                                  <button type="submit" className="rounded-lg bg-blue-900 px-4 py-2 text-xs font-bold text-white">Submit application</button>
+                                  <button type="submit" disabled={Boolean(tenantCandidateMessages[key])} className="rounded-lg bg-blue-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{tenantCandidateMessages[key] ? "Application submitted" : "Submit application"}</button>
                                 </div>
                                 {tenantCandidateMessages[key] && <p className="text-xs text-emerald-700">{tenantCandidateMessages[key]}</p>}
                                 {tenantCandidateErrors[key] && <p role="alert" className="text-xs text-red-600">{tenantCandidateErrors[key]}</p>}
