@@ -72,7 +72,7 @@ function originIsTrusted(req: Request): boolean {
   }
 }
 
-function requireTrustedOrigin(req: Request, res: Response, next: NextFunction): void {
+export function requireTrustedOrigin(req: Request, res: Response, next: NextFunction): void {
   if (!originIsTrusted(req)) {
     res.status(403).json({ error: "Request origin is not allowed." });
     return;
