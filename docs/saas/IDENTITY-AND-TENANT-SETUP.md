@@ -34,7 +34,7 @@ The bootstrap command refuses to run if the database already contains an organiz
 
 ## Organization self-service onboarding
 
-- `POST /api/organizations/register`: creates an organization, an unverified OWNER account, membership and FREE trial subscription. It sends a one-time email verification link through Resend. The endpoint is same-origin protected and rate-limited.
+- `POST /api/organizations/register`: creates an organization in `PENDING_VERIFICATION` state, an unverified OWNER account, membership and FREE trial subscription. It sends a one-time email verification link through Resend. The endpoint is same-origin protected and rate-limited. The tenant remains unavailable to sign in or accept invitations until the owner verifies the email.
 - `POST /api/auth/verify-email`: consumes the one-time verification token, marks the owner email as verified and writes an audit event.
 - `POST /api/auth/verification/resend`: requests a new verification link. The response does not disclose whether an account exists.
 - Email delivery requires `APP_URL`, `RESEND_API_KEY` and `EMAIL_FROM`. No email API key is committed to the repository. Configure a verified sender domain in the deployment secret manager.
