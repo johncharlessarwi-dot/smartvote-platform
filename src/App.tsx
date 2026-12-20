@@ -72,6 +72,15 @@ export default function App() {
   const [tenantPositionDrafts, setTenantPositionDrafts] = useState<Record<string, string>>({});
   const [tenantPositionErrors, setTenantPositionErrors] = useState<Record<string, string>>({});
   const [tenantPositionCreatingFor, setTenantPositionCreatingFor] = useState<string | null>(null);
+  const [tenantVoterImportText, setTenantVoterImportText] = useState<Record<string, string>>({});
+  const [tenantVoterImportResult, setTenantVoterImportResult] = useState<Record<string, string>>({});
+  const [tenantVoterImportError, setTenantVoterImportError] = useState<Record<string, string>>({});
+  const [tenantVoterImportingFor, setTenantVoterImportingFor] = useState<string | null>(null);
+  const [tenantCandidateApplications, setTenantCandidateApplications] = useState<Record<string, string>>({});
+  const [tenantCandidateMessages, setTenantCandidateMessages] = useState<Record<string, string>>({});
+  const [tenantCandidateErrors, setTenantCandidateErrors] = useState<Record<string, string>>({});
+  const [tenantCandidates, setTenantCandidates] = useState<Record<string, any[]>>({});
+  const [tenantCandidatesLoadingFor, setTenantCandidatesLoadingFor] = useState<string | null>(null);
   const [orgDashboardSubTab, setOrgDashboardSubTab] = useState<'overview' | 'elections' | 'candidates' | 'voters' | 'campaigns' | 'reports' | 'notifications' | 'audit-logs' | 'settings'>('overview');
 
   const handleOrgLogin = async (e: React.FormEvent) => {
@@ -175,7 +184,112 @@ export default function App() {
     }
   };
 
-  const canManageTenantElections = ['ORGANIZATION_ADMIN', 'ORGANIZATION_MANAGER', 'ELECTION_OFFICER'].includes(orgAuthUser.role);
+  const canManageTenantElections = ['OWNER', 'ADMIN', 'ELECTION_OFFICER'].includes(orgAuthUser.membershipRole);
+  const canApplyAsCandidate = ['VOTER', 'CANDIDATE'].includes(orgAuthUser.membershipRole);
+
+  const handleImportTenantVoters = async (electionId: string, e: React.FormEvent) => {
+    e.preventDefault();
+    const emails = (tenantVoterImportText[electionId] || '')
+      .split(/[\\n,;]+/)
+      .map((email) => email.trim())
+      .filter(Boolean);
+    if (emails.length === 0 || emails.length > 500) {
+      setTenantVoterImportError((current) => ({ ...current, [electionId]: 'Enter between 1 and 500 email addresses.' }));
+      return;
+    }
+
+    setTenantVoterImportError((current) => ({ ...current, [electionId]: '' }));
+    setTenantVoterImportResult((current) => ({ ...current, [electionId]: '' }));
+    setTenantVoterImportingFor(electionId);
+    try {
+      const response = await fetch(`/api/tenant/elections/${electionId}/voters/import`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ emails })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Voter import failed.');
+      const unmatched = result.unmatchedEmails?.length || 0;
+      setTenantVoterImportResult((current) => ({
+        ...current,
+        [electionId]: `Imported ${result.importedCount} voter(s). ${unmatched} email(s) did not match an active VOTER member.`
+      }));
+      setTenantVoterImportText((current) => ({ ...current, [electionId]: '' }));
+    } catch (error) {
+      setTenantVoterImportError((current) => ({
+        ...current,
+        [electionId]: error instanceof Error ? error.message : 'Voter import failed.'
+      }));
+    } finally {
+      setTenantVoterImportingFor(null);
+    }
+  };
+
+  const handleApplyForTenantPosition = async (electionId: string, positionId: string, e: React.FormEvent) => {
+    e.preventDefault();
+    const key = `${electionId}:${positionId}`;
+    setTenantCandidateErrors((current) => ({ ...current, [key]: '' }));
+    setTenantCandidateMessages((current) => ({ ...current, [key]: '' }));
+    try {
+      const response = await fetch(`/api/tenant/elections/${electionId}/positions/${positionId}/candidates`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ manifesto: tenantCandidateApplications[key] || '' })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Candidate application failed.');
+      setTenantCandidateMessages((current) => ({ ...current, [key]: 'Application submitted and awaiting review.' }));
+      setTenantCandidateApplications((current) => ({ ...current, [key]: '' }));
+    } catch (error) {
+      setTenantCandidateErrors((current) => ({
+        ...current,
+        [key]: error instanceof Error ? error.message : 'Candidate application failed.'
+      }));
+    }
+  };
+
+  const handleLoadTenantCandidates = async (electionId: string) => {
+    setTenantCandidatesLoadingFor(electionId);
+    try {
+      const response = await fetch(`/api/tenant/elections/${electionId}/candidates`, { credentials: 'include' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Candidate list could not be loaded.');
+      setTenantCandidates((current) => ({ ...current, [electionId]: result.candidates || [] }));
+    } catch (error) {
+      setTenantCandidateErrors((current) => ({
+        ...current,
+        [electionId]: error instanceof Error ? error.message : 'Candidate list could not be loaded.'
+      }));
+    } finally {
+      setTenantCandidatesLoadingFor(null);
+    }
+  };
+
+  const handleReviewTenantCandidate = async (electionId: string, candidateId: string, status: 'APPROVED' | 'REJECTED') => {
+    try {
+      const response = await fetch(`/api/tenant/elections/${electionId}/candidates/${candidateId}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Candidate review failed.');
+      setTenantCandidates((current) => ({
+        ...current,
+        [electionId]: (current[electionId] || []).map((candidate) =>
+          candidate.id === candidateId ? { ...candidate, status: result.candidate.status } : candidate
+        )
+      }));
+    } catch (error) {
+      setTenantCandidateErrors((current) => ({
+        ...current,
+        [electionId]: error instanceof Error ? error.message : 'Candidate review failed.'
+      }));
+    }
+  };
 
   const handleCreateTenantPosition = async (electionId: string, e: React.FormEvent) => {
     e.preventDefault();
