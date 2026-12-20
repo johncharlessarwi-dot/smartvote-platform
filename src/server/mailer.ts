@@ -88,7 +88,7 @@ export function buildInvitationEmail(
   const base = new URL(process.env.APP_URL!);
   const invitationUrl = new URL("/", base);
   invitationUrl.searchParams.set("acceptInvitation", token);
-  const plainOrganizationName = organizationName.replace(/[\\r\\n]+/g, " ").trim().slice(0, 120);
+  const plainOrganizationName = organizationName.replace(/[\r\n]+/g, " ").trim().slice(0, 120);
   const safeOrganizationName = escapeHtml(plainOrganizationName);
   const safeRole = escapeHtml(role.replaceAll("_", " ").toLowerCase());
 
