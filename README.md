@@ -300,3 +300,9 @@ Explore the developer's other software projects and professional profile: [John 
   <p><strong>Developer:</strong> <a href="https://john-charles-sarwi-portfolio.vercel.app/">John Charles Sarwi</a> · Tanzania</p>
 </div>
 <!-- End developer contact links -->
+
+## SaaS identity foundation
+
+The repository now contains an incremental PostgreSQL/Prisma identity foundation for multi-tenant organizations (universities, companies and NGOs). See [Identity and Tenant Setup](docs/saas/IDENTITY-AND-TENANT-SETUP.md) for environment configuration, migrations and one-time owner bootstrap.
+
+**Current release boundary:** organization sign-in, database-backed sessions and tenant membership verification are implemented behind PostgreSQL. Election setup, voter management, candidate workflows, ballot casting, verified results, billing, self-service onboarding, email verification delivery, password recovery and MFA are not yet production-enabled. Legacy demo API routes return `503 MODULE_NOT_READY` in production. Do not use this release for a real election.
