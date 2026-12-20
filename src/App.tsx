@@ -3866,7 +3866,7 @@ export default function App() {
                       return <div key={key} className="rounded-2xl bg-white p-3 border border-blue-100"><p className="text-xs font-semibold text-slate-600">{labels[key] || key}</p><p className="text-xl font-extrabold text-slate-900">{key in values ? `${values[key]} / ${max ?? '∞'}` : `Max ${max ?? '∞'} per election`}</p>{key in values && max !== null && values[key] >= Number(max) && <p className="text-xs font-semibold text-amber-700">Limit reached — Contact us to increase your limits</p>}</div>;
                     })}
                   </div>
-                  {planUsage?.usage?.elections?.map((item: any) => <p key={item.electionId} className="text-xs text-slate-600">{item.title}: {item.votersPerElection}/200 voters · {item.positionsPerElection}/5 positions · {item.candidatesPerElection}/20 candidates</p>)}
+                  {planUsage?.usage?.elections?.map((item: any) => <div key={item.electionId} className="text-xs text-slate-600"><p>{item.title}: {item.votersPerElection}/200 voters · {item.positionsPerElection}/5 positions · {item.candidatesPerElection}/20 candidates</p>{(item.votersPerElection >= 200 || item.positionsPerElection >= 5 || item.candidatesPerElection >= 20) && <p className="font-semibold text-amber-700">An election limit has been reached — Contact us to increase your limits</p>}</div>)}
                   <button onClick={loadPlanUsage} className="text-xs font-bold text-blue-700 underline">Refresh plan usage</button>
                 </section>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
