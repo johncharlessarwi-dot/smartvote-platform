@@ -107,6 +107,7 @@ model User {
   disabledAt      DateTime?
   mfaEnabled      Boolean  @default(false)
   mfaSecretEncrypted String?
+  mfaLastUsedStep BigInt?
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
