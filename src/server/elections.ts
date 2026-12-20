@@ -3,6 +3,7 @@ import { prisma } from "./db";
 import {
   requireSession,
   requireTenantRole,
+  requireTrustedOrigin,
   type AuthenticatedRequest,
 } from "./auth";
 
@@ -60,6 +61,7 @@ router.get("/tenant/elections", requireSession, async (req: AuthenticatedRequest
 
 router.post(
   "/tenant/elections",
+  requireTrustedOrigin,
   requireSession,
   requireTenantRole(...electionManagers),
   async (req: AuthenticatedRequest, res: Response) => {
@@ -170,6 +172,7 @@ router.get("/tenant/elections/:electionId", requireSession, async (req: Authenti
 
 router.patch(
   "/tenant/elections/:electionId",
+  requireTrustedOrigin,
   requireSession,
   requireTenantRole(...electionManagers),
   async (req: AuthenticatedRequest, res: Response) => {
@@ -307,6 +310,7 @@ router.get("/tenant/elections/:electionId/positions", requireSession, async (req
 
 router.post(
   "/tenant/elections/:electionId/positions",
+  requireTrustedOrigin,
   requireSession,
   requireTenantRole(...electionManagers),
   async (req: AuthenticatedRequest, res: Response) => {
