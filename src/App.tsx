@@ -1345,6 +1345,49 @@ export default function App() {
               <p className="mt-2 text-sm text-slate-300">Signed in as {orgAuthUser.username} · {orgAuthUser.role.replaceAll('_', ' ')}</p>
               <p className="mt-5 inline-flex rounded-full border border-amber-300/40 bg-amber-300/10 px-3 py-1 text-xs font-bold text-amber-200">Core election modules are still in development</p>
             </div>
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-5" aria-labelledby="tenant-organization-profile-title">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                  <h2 id="tenant-organization-profile-title" className="text-lg font-extrabold text-slate-900">Organization profile</h2>
+                  <p className="mt-1 text-sm text-slate-500">Manage the public identity and official contact address for this workspace.</p>
+                </div>
+                {tenantOrganizationForm.logoUrl && <img src={tenantOrganizationForm.logoUrl} alt="Organization logo preview" className="h-12 max-w-32 rounded-lg border border-slate-200 object-contain p-1" />}
+              </div>
+              {tenantOrganizationLoading ? (
+                <p role="status" className="text-sm text-slate-500">Loading organization profile...</p>
+              ) : (
+                <form onSubmit={handleSaveTenantOrganization} className="grid gap-4 md:grid-cols-2">
+                  <div>
+                    <label htmlFor="tenant-org-name" className="mb-1 block text-xs font-bold text-slate-700">Organization name</label>
+                    <input id="tenant-org-name" required minLength={2} maxLength={120} value={tenantOrganizationForm.name} onChange={(e) => setTenantOrganizationForm((current) => ({ ...current, name: e.target.value }))} disabled={!['OWNER', 'ADMIN'].includes(orgAuthUser.membershipRole)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm disabled:opacity-70" />
+                  </div>
+                  <div>
+                    <label htmlFor="tenant-org-contact-email" className="mb-1 block text-xs font-bold text-slate-700">Official contact email</label>
+                    <input id="tenant-org-contact-email" type="email" required maxLength={254} value={tenantOrganizationForm.contactEmail} onChange={(e) => setTenantOrganizationForm((current) => ({ ...current, contactEmail: e.target.value }))} disabled={!['OWNER', 'ADMIN'].includes(orgAuthUser.membershipRole)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm disabled:opacity-70" />
+                  </div>
+                  <div>
+                    <label htmlFor="tenant-org-logo-url" className="mb-1 block text-xs font-bold text-slate-700">Logo URL (HTTPS only)</label>
+                    <input id="tenant-org-logo-url" type="url" value={tenantOrganizationForm.logoUrl} onChange={(e) => setTenantOrganizationForm((current) => ({ ...current, logoUrl: e.target.value }))} placeholder="https://cdn.example.com/logo.png" disabled={!['OWNER', 'ADMIN'].includes(orgAuthUser.membershipRole)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm disabled:opacity-70" />
+                  </div>
+                  <div>
+                    <label htmlFor="tenant-org-slug" className="mb-1 block text-xs font-bold text-slate-700">Workspace slug (read-only)</label>
+                    <input id="tenant-org-slug" value={tenantOrganizationLoading ? '' : tenantOrganizationForm.name ? orgAuthUser.orgId : ''} disabled readOnly className="w-full rounded-xl border border-slate-200 bg-slate-100 p-3 font-mono text-sm text-slate-500" />
+                  </div>
+                  <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                    <div className="space-y-1">
+                      {tenantOrganizationError && <p role="alert" className="text-sm text-red-700">{tenantOrganizationError}</p>}
+                      {tenantOrganizationMessage && <p role="status" className="text-sm text-emerald-700">{tenantOrganizationMessage}</p>}
+                      {!['OWNER', 'ADMIN'].includes(orgAuthUser.membershipRole) && <p className="text-xs text-slate-500">Only organization owners and administrators can edit this profile.</p>}
+                    </div>
+                    {['OWNER', 'ADMIN'].includes(orgAuthUser.membershipRole) && (
+                      <button type="submit" disabled={tenantOrganizationSaving || tenantOrganizationLoading} className="rounded-xl bg-blue-900 px-5 py-3 text-xs font-bold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60">
+                        {tenantOrganizationSaving ? 'Saving profile...' : 'Save organization profile'}
+                      </button>
+                    )}
+                  </div>
+                </form>
+              )}
+            </section>
             <div className="grid gap-4 md:grid-cols-2">
               <div className="rounded-2xl border border-slate-200 bg-white p-6">
                 <h2 className="font-bold text-slate-900">Organization identity</h2>
