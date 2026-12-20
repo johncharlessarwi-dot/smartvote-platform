@@ -300,6 +300,16 @@ test("database-backed login is tenant-scoped, rejects cross-tenant access and re
     });
     assert.equal(approveCandidate.status, 200);
 
+    const voterCannotReadVoterRegister = await fetch(`${baseUrl}/api/tenant/elections/${electionId}/voters`, {
+      headers: { Cookie: voterCookie },
+    });
+    assert.equal(voterCannotReadVoterRegister.status, 403);
+
+    const voterCannotReviewCandidates = await fetch(`${baseUrl}/api/tenant/elections/${electionId}/candidates`, {
+      headers: { Cookie: voterCookie },
+    });
+    assert.equal(voterCannotReviewCandidates.status, 403);
+
     const voterCreateElection = await fetch(`${baseUrl}/api/tenant/elections`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: voterCookie, Origin: origin },
