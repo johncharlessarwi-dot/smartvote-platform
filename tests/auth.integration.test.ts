@@ -6,6 +6,7 @@ import test from "node:test";
 import { authRouter } from "../src/server/auth";
 import { electionRouter } from "../src/server/elections";
 import { voterCandidateRouter } from "../src/server/voters-candidates";
+import { invitationRouter } from "../src/server/invitations";
 import { prisma } from "../src/server/db";
 import { hashPassword } from "../src/server/password";
 
@@ -22,6 +23,8 @@ test("database-backed login is tenant-scoped, rejects cross-tenant access and re
   let outsiderOrganizationId = "";
   let userId = "";
   let voterUserId = "";
+  let invitedUserId = "";
+  let adminUserId = "";
   let outsiderElectionId = "";
   const previousAppOrigin = process.env.APP_ORIGIN;
 
@@ -95,6 +98,7 @@ test("database-backed login is tenant-scoped, rejects cross-tenant access and re
     app.use("/api", authRouter);
     app.use("/api", electionRouter);
     app.use("/api", voterCandidateRouter);
+    app.use("/api", invitationRouter);
     server = app.listen(0);
     await new Promise<void>((resolve, reject) => {
       server!.once("listening", resolve);
@@ -156,6 +160,154 @@ test("database-backed login is tenant-scoped, rejects cross-tenant access and re
       }),
     });
     assert.equal(impossibleDateElection.status, 400);
+
+    const memberInvitation = await fetch(`${baseUrl}/api/tenant/invitations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie, Origin: origin },
+      body: JSON.stringify({ email: `invited-${suffix}@example.test`, role: "CANDIDATE" }),
+    });
+    assert.equal(memberInvitation.status, 201);
+    const memberInvitationBody = await memberInvitation.json() as {
+      invitation: { id: string; role: string };
+      token: string;
+    };
+    assert.equal(memberInvitationBody.invitation.role, "CANDIDATE");
+    assert.match(memberInvitationBody.token, /^[A-Za-z0-9_-]{40,60}$/);
+
+    const acceptedInvitation = await fetch(`${baseUrl}/api/invitations/accept`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify({
+        token: memberInvitationBody.token,
+        fullName: "Invited Candidate",
+        password: "Invited-candidate-password-2026!",
+      }),
+    });
+    assert.equal(acceptedInvitation.status, 200);
+    const acceptedInvitationBody = await acceptedInvitation.json() as {
+      accepted: boolean;
+      user: { id: string; email: string };
+      organization: { slug: string };
+      role: string;
+    };
+    assert.equal(acceptedInvitationBody.accepted, true);
+    assert.equal(acceptedInvitationBody.organization.slug, slug);
+    assert.equal(acceptedInvitationBody.role, "CANDIDATE");
+    invitedUserId = acceptedInvitationBody.user.id;
+
+    const replayInvitation = await fetch(`${baseUrl}/api/invitations/accept`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify({ token: memberInvitationBody.token }),
+    });
+    assert.equal(replayInvitation.status, 409);
+
+    const invitedLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify({
+        email: `invited-${suffix}@example.test`,
+        password: "Invited-candidate-password-2026!",
+        organizationSlug: slug,
+      }),
+    });
+    assert.equal(invitedLogin.status, 200);
+    const invitedSetCookie = invitedLogin.headers.get("set-cookie");
+    assert.ok(invitedSetCookie);
+    const invitedCookie = invitedSetCookie.split(";")[0];
+
+    const membersList = await fetch(`${baseUrl}/api/tenant/members`, {
+      headers: { Cookie: cookie },
+    });
+    assert.equal(membersList.status, 200);
+    const membersListBody = await membersList.json() as { members: Array<{ user: { id: string } }> };
+    assert.ok(membersListBody.members.some((member) => member.user.id === invitedUserId));
+
+    const suspendInvitedMember = await fetch(`${baseUrl}/api/tenant/members/${invitedUserId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Cookie: cookie, Origin: origin },
+      body: JSON.stringify({ status: "SUSPENDED" }),
+    });
+    assert.equal(suspendInvitedMember.status, 200);
+
+    const suspendedMemberSession = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Cookie: invitedCookie },
+    });
+    assert.equal(suspendedMemberSession.status, 403);
+
+    const reactivateInvitedMember = await fetch(`${baseUrl}/api/tenant/members/${invitedUserId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Cookie: cookie, Origin: origin },
+      body: JSON.stringify({ status: "ACTIVE" }),
+    });
+    assert.equal(reactivateInvitedMember.status, 200);
+
+    const adminInvitation = await fetch(`${baseUrl}/api/tenant/invitations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie, Origin: origin },
+      body: JSON.stringify({ email: `admin-${suffix}@example.test`, role: "ADMIN" }),
+    });
+    assert.equal(adminInvitation.status, 201);
+    const adminInvitationBody = await adminInvitation.json() as { token: string };
+    const acceptedAdminInvitation = await fetch(`${baseUrl}/api/invitations/accept`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify({
+        token: adminInvitationBody.token,
+        fullName: "Invited Organization Admin",
+        password: "Invited-admin-password-2026!",
+      }),
+    });
+    assert.equal(acceptedAdminInvitation.status, 200);
+    const acceptedAdminBody = await acceptedAdminInvitation.json() as { user: { id: string } };
+    adminUserId = acceptedAdminBody.user.id;
+
+    const adminLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify({
+        email: `admin-${suffix}@example.test`,
+        password: "Invited-admin-password-2026!",
+        organizationSlug: slug,
+      }),
+    });
+    assert.equal(adminLogin.status, 200);
+    const adminSetCookie = adminLogin.headers.get("set-cookie");
+    assert.ok(adminSetCookie);
+    const adminCookie = adminSetCookie.split(";")[0];
+
+    const adminCannotInviteAdmin = await fetch(`${baseUrl}/api/tenant/invitations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: adminCookie, Origin: origin },
+      body: JSON.stringify({ email: `another-admin-${suffix}@example.test`, role: "ADMIN" }),
+    });
+    assert.equal(adminCannotInviteAdmin.status, 403);
+
+    const adminCannotSuspendAdmin = await fetch(`${baseUrl}/api/tenant/members/${adminUserId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Cookie: adminCookie, Origin: origin },
+      body: JSON.stringify({ status: "SUSPENDED" }),
+    });
+    assert.equal(adminCannotSuspendAdmin.status, 403);
+
+    const revokeInvitation = await fetch(`${baseUrl}/api/tenant/invitations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie, Origin: origin },
+      body: JSON.stringify({ email: `revoked-${suffix}@example.test`, role: "AUDITOR" }),
+    });
+    assert.equal(revokeInvitation.status, 201);
+    const revokeInvitationBody = await revokeInvitation.json() as { invitation: { id: string }; token: string };
+    const revoked = await fetch(`${baseUrl}/api/tenant/invitations/${revokeInvitationBody.invitation.id}/revoke`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Cookie: cookie, Origin: origin },
+    });
+    assert.equal(revoked.status, 200);
+    const acceptRevoked = await fetch(`${baseUrl}/api/invitations/accept`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify({ token: revokeInvitationBody.token }),
+    });
+    assert.equal(acceptRevoked.status, 409);
 
     const invalidElection = await fetch(`${baseUrl}/api/tenant/elections`, {
       method: "POST",
@@ -356,8 +508,8 @@ test("database-backed login is tenant-scoped, rejects cross-tenant access and re
         where: { id: { in: [organizationId, outsiderOrganizationId].filter(Boolean) } },
       });
     }
-    if (userId || voterUserId) {
-      await prisma.user.deleteMany({ where: { id: { in: [userId, voterUserId].filter(Boolean) } } });
+    if (userId || voterUserId || invitedUserId || adminUserId) {
+      await prisma.user.deleteMany({ where: { id: { in: [userId, voterUserId, invitedUserId, adminUserId].filter(Boolean) } } });
     }
     await prisma.$disconnect();
     if (previousAppOrigin === undefined) delete process.env.APP_ORIGIN;
