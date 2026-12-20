@@ -118,7 +118,7 @@ const productionApiAllowlist = new Set([
   "/tenant/context",
 ]);
 app.use("/api", (req, res, next) => {
-  if (process.env.NODE_ENV === "production" && !productionApiAllowlist.has(req.path)) {
+  if (process.env.NODE_ENV !== "development" && !productionApiAllowlist.has(req.path)) {
     res.status(503).json({
       error: "This API module is not production-enabled yet.",
       code: "MODULE_NOT_READY",
