@@ -28,6 +28,8 @@ const architectureData = {
   projectName: "SmartVote AI Election Management System",
   version: "0.2.0-prototype",
   architectureType: "Modular monolith with an incremental multi-tenant SaaS foundation",
+  implementationStatus: "IDENTITY_FOUNDATION_IN_PROGRESS",
+  architectureNote: "The service catalog is target-state documentation. The running backend is one Express process; only the database-backed identity and tenant-context routes are currently production-allowlisted.",
   services: [
     {
       id: "auth-service",
