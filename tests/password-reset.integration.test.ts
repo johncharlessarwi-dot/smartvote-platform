@@ -116,7 +116,8 @@ test("password reset is one-time, non-enumerating and revokes previous sessions"
       body: JSON.stringify({ email }),
     });
     assert.equal(resetRequest.status, 202);
-    const resetMessage = (await resetRequest.json() as { message: string }).message;
+    const resetResponseBody = await resetRequest.json() as { message: string };
+    const resetMessage = resetResponseBody.message;
     assert.equal(resetMessage, unknownMessage);
 
     const capturedMail = mailCapture.payload as Record<string, unknown> | undefined;
@@ -127,7 +128,7 @@ test("password reset is one-time, non-enumerating and revokes previous sessions"
     assert.ok(link, "password reset email must contain a link");
     const token = new URL(link).searchParams.get("resetPassword");
     assert.ok(token);
-    assert.equal(JSON.stringify(await resetRequest.clone().json()).includes(token), false);
+    assert.equal(JSON.stringify(resetResponseBody).includes(token), false);
 
     const confirmed = await fetch(`${origin}/api/auth/password-reset/confirm`, {
       method: "POST",
