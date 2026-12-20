@@ -59,6 +59,14 @@ export default function App() {
   const [orgLoginOrganizationSlug, setOrgLoginOrganizationSlug] = useState('');
   const [orgLoginError, setOrgLoginError] = useState('');
   const [orgLoginBusy, setOrgLoginBusy] = useState(false);
+  const [tenantElections, setTenantElections] = useState<any[]>([]);
+  const [tenantElectionsLoading, setTenantElectionsLoading] = useState(false);
+  const [tenantElectionsError, setTenantElectionsError] = useState('');
+  const [tenantElectionTitle, setTenantElectionTitle] = useState('');
+  const [tenantElectionDescription, setTenantElectionDescription] = useState('');
+  const [tenantElectionStartsAt, setTenantElectionStartsAt] = useState('');
+  const [tenantElectionEndsAt, setTenantElectionEndsAt] = useState('');
+  const [tenantElectionCreating, setTenantElectionCreating] = useState(false);
   const [orgDashboardSubTab, setOrgDashboardSubTab] = useState<'overview' | 'elections' | 'candidates' | 'voters' | 'campaigns' | 'reports' | 'notifications' | 'audit-logs' | 'settings'>('overview');
 
   const handleOrgLogin = async (e: React.FormEvent) => {
@@ -128,6 +136,39 @@ export default function App() {
       setActiveTab('org-login');
     }
   };
+
+  const handleCreateTenantElection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTenantElectionsError('');
+    setTenantElectionCreating(true);
+
+    try {
+      const response = await fetch('/api/tenant/elections', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: tenantElectionTitle,
+          description: tenantElectionDescription,
+          startsAt: tenantElectionStartsAt ? new Date(tenantElectionStartsAt).toISOString() : null,
+          endsAt: tenantElectionEndsAt ? new Date(tenantElectionEndsAt).toISOString() : null
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Election could not be created.');
+      setTenantElections((current) => [{ ...result.election, _count: { positions: 0 } }, ...current]);
+      setTenantElectionTitle('');
+      setTenantElectionDescription('');
+      setTenantElectionStartsAt('');
+      setTenantElectionEndsAt('');
+    } catch (error) {
+      setTenantElectionsError(error instanceof Error ? error.message : 'Election could not be created.');
+    } finally {
+      setTenantElectionCreating(false);
+    }
+  };
+
+  const canManageTenantElections = ['ORGANIZATION_ADMIN', 'ORGANIZATION_MANAGER', 'ELECTION_OFFICER'].includes(orgAuthUser.role);
 
   // Clubs State with Organization Context
   const [clubsList, setClubsList] = useState<any[]>([
@@ -319,6 +360,31 @@ export default function App() {
       })
       .catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    if (!orgAuthUser.loggedIn) {
+      setTenantElections([]);
+      return;
+    }
+
+    let cancelled = false;
+    setTenantElectionsLoading(true);
+    setTenantElectionsError('');
+    fetch('/api/tenant/elections', { credentials: 'include' })
+      .then(async (response) => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Could not load elections.');
+        if (!cancelled) setTenantElections(result.elections || []);
+      })
+      .catch((error) => {
+        if (!cancelled) setTenantElectionsError(error instanceof Error ? error.message : 'Could not load elections.');
+      })
+      .finally(() => {
+        if (!cancelled) setTenantElectionsLoading(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [orgAuthUser.loggedIn, orgAuthUser.orgId]);
 
   // Handler to create organization with Super Admin checks
   const handleCreateOrg = (e: React.FormEvent) => {
@@ -798,9 +864,78 @@ export default function App() {
               </div>
               <div className="rounded-2xl border border-slate-200 bg-white p-6">
                 <h2 className="font-bold text-slate-900">Election operations</h2>
-                <p className="mt-2 text-sm text-slate-600">Election setup, voter eligibility, candidate review, ballot casting and result publication remain disabled until their persistent workflows and security reviews are complete.</p>
+                <p className="mt-2 text-sm text-slate-600">Create and manage draft elections inside this organization. Voter eligibility, candidate approval, ballot casting and verified result publication remain disabled pending their security-reviewed workflows.</p>
               </div>
             </div>
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5" aria-labelledby="tenant-elections-title">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 id="tenant-elections-title" className="text-xl font-extrabold text-slate-900">Organization elections</h2>
+                  <p className="mt-1 text-sm text-slate-500">Draft elections are isolated to this verified organization.</p>
+                </div>
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">{tenantElections.length} total</span>
+              </div>
+
+              {canManageTenantElections && (
+                <form onSubmit={handleCreateTenantElection} className="grid gap-3 rounded-xl bg-slate-50 p-4 md:grid-cols-2">
+                  <div className="md:col-span-2">
+                    <label className="mb-1 block text-xs font-bold text-slate-700">Election title</label>
+                    <input required minLength={3} maxLength={120} value={tenantElectionTitle} onChange={(e) => setTenantElectionTitle(e.target.value)} placeholder="e.g. Student Council Election 2027" className="w-full rounded-lg border border-slate-200 bg-white p-3 text-sm" />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="mb-1 block text-xs font-bold text-slate-700">Description</label>
+                    <textarea maxLength={2000} value={tenantElectionDescription} onChange={(e) => setTenantElectionDescription(e.target.value)} placeholder="Purpose and scope of this election" className="w-full rounded-lg border border-slate-200 bg-white p-3 text-sm" rows={2} />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">Starts at (optional)</label>
+                    <input type="datetime-local" value={tenantElectionStartsAt} onChange={(e) => setTenantElectionStartsAt(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white p-3 text-sm" />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">Ends at (optional)</label>
+                    <input type="datetime-local" value={tenantElectionEndsAt} onChange={(e) => setTenantElectionEndsAt(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white p-3 text-sm" />
+                  </div>
+                  <div className="md:col-span-2 flex justify-end">
+                    <button type="submit" disabled={tenantElectionCreating} className="rounded-lg bg-blue-900 px-5 py-3 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-60">
+                      {tenantElectionCreating ? 'Creating...' : 'Create draft election'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {tenantElectionsError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{tenantElectionsError}</p>}
+              {tenantElectionsLoading ? (
+                <p className="py-6 text-center text-sm text-slate-500">Loading organization elections...</p>
+              ) : tenantElections.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center">
+                  <p className="font-semibold text-slate-700">No elections created yet</p>
+                  <p className="mt-1 text-sm text-slate-500">{canManageTenantElections ? 'Create the first draft election for this organization.' : 'An organization administrator can create the first election.'}</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {tenantElections.map((election) => (
+                    <article key={election.id} className="rounded-xl border border-slate-200 p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <h3 className="font-bold text-slate-900">{election.title}</h3>
+                          {election.description && <p className="mt-1 text-sm text-slate-600">{election.description}</p>}
+                          <p className="mt-2 text-xs text-slate-500">
+                            {election.startsAt ? new Date(election.startsAt).toLocaleString() : 'Start not scheduled'}
+                            {' · '}
+                            {election.endsAt ? new Date(election.endsAt).toLocaleString() : 'End not scheduled'}
+                          </p>
+                        </div>
+                        <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700">{election.status}</span>
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500">
+                        <span>{election._count?.positions ?? 0} positions</span>
+                        <span>Created {new Date(election.createdAt).toLocaleDateString()}</span>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+
             <div className="flex justify-end">
               <button onClick={handleOrgLogout} className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white hover:bg-slate-700">Sign out securely</button>
             </div>
