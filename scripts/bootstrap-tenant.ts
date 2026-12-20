@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { PrismaClient, type OrganizationType } from "@prisma/client";
 import { hashPassword, validatePasswordPolicy } from "../src/server/password";
 
