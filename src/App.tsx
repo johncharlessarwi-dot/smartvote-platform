@@ -117,6 +117,8 @@ export default function App() {
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' }
       });
+    } catch {
+      // Clear local UI state even when the network is unavailable.
     } finally {
       setOrgAuthUser({
         loggedIn: false,
@@ -680,7 +682,7 @@ export default function App() {
 
             <div className="flex items-center space-x-2 pl-3 border-l border-slate-200">
               <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-              <span className="text-xs font-bold text-amber-700">DEMO MODE · NOT FOR LIVE ELECTIONS</span>
+              <span className="text-xs font-bold text-amber-700">ELECTION MODULES IN DEVELOPMENT · NO LIVE VOTING</span>
             </div>
           </div>
         </div>
@@ -2280,7 +2282,7 @@ export default function App() {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Official Email or Username</label>
+                  <label className="block font-bold text-slate-700 mb-1">Organization email address</label>
                   <input
                     type="email"
                     required
