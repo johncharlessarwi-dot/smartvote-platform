@@ -164,6 +164,7 @@ model Election {
   ballots        Ballot[]
 
   @@index([organizationId, status])
+  @@index([createdById])
   @@index([startsAt, endsAt])
 }
 
@@ -199,6 +200,7 @@ model Candidate {
   @@unique([positionId, userId])
   @@index([positionId, status])
   @@index([userId])
+  @@index([reviewedById])
 }
 
 model VoterEligibility {
