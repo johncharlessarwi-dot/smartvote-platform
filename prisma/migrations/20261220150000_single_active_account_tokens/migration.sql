@@ -14,5 +14,8 @@ WHERE older."userId" = newer."userId"
     OR (older."createdAt" = newer."createdAt" AND older."id" < newer."id")
   );
 
+DROP INDEX IF EXISTS "EmailVerificationToken_userId_expiresAt_idx";
+DROP INDEX IF EXISTS "PasswordResetToken_userId_expiresAt_idx";
+
 CREATE UNIQUE INDEX "EmailVerificationToken_userId_key" ON "EmailVerificationToken"("userId");
 CREATE UNIQUE INDEX "PasswordResetToken_userId_key" ON "PasswordResetToken"("userId");
