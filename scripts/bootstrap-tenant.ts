@@ -31,35 +31,39 @@ async function main(): Promise<void> {
     throw new Error("BOOTSTRAP_ADMIN_PASSWORD must contain 12–256 characters.");
   }
 
-  const existingOrganizations = await prisma.organization.count();
-  if (existingOrganizations > 0) {
-    throw new Error("Bootstrap is restricted to an empty database. Use the audited invitation workflow for additional organizations.");
-  }
-
   const passwordHash = await hashPassword(password);
-  const organization = await prisma.organization.create({
-    data: {
-      name,
-      slug,
-      type,
-      contactEmail,
-      memberships: {
-        create: {
-          role: "OWNER",
-          status: "ACTIVE",
-          user: {
-            create: {
-              fullName,
-              email: contactEmail,
-              passwordHash,
-              emailVerifiedAt: new Date(),
+  const organization = await prisma.$transaction(async (transaction) => {
+    // Serialize concurrent first-tenant bootstraps so only one can initialize an empty database.
+    await transaction.$queryRaw`SELECT pg_advisory_xact_lock(881234, 1)`;
+    const existingOrganizations = await transaction.organization.count();
+    if (existingOrganizations > 0) {
+      throw new Error("Bootstrap is restricted to an empty database. Use the audited invitation workflow for additional organizations.");
+    }
+
+    return transaction.organization.create({
+      data: {
+        name,
+        slug,
+        type,
+        contactEmail,
+        memberships: {
+          create: {
+            role: "OWNER",
+            status: "ACTIVE",
+            user: {
+              create: {
+                fullName,
+                email: contactEmail,
+                passwordHash,
+                emailVerifiedAt: new Date(),
+              },
             },
           },
         },
+        subscription: { create: { plan: "FREE", status: "TRIALING" } },
       },
-      subscription: { create: { plan: "FREE", status: "TRIALING" } },
-    },
-    select: { id: true, name: true, slug: true },
+      select: { id: true, name: true, slug: true },
+    });
   });
 
   console.log(`Created initial tenant "${organization.slug}" and its owner account.`);
