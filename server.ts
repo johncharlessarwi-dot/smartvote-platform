@@ -5,6 +5,7 @@ import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import { parseAiChatInput } from "./src/ai-input";
 import { authRouter } from "./src/server/auth";
+import { electionRouter } from "./src/server/elections";
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -37,8 +38,8 @@ const architectureData = {
   projectName: "SmartVote AI Election Management System",
   version: "0.2.0-prototype",
   architectureType: "Modular monolith with an incremental multi-tenant SaaS foundation",
-  implementationStatus: "IDENTITY_FOUNDATION_IN_PROGRESS",
-  architectureNote: "The service catalog is target-state documentation. The running backend is one Express process; only the database-backed identity and tenant-context routes are currently production-allowlisted.",
+  implementationStatus: "SAAS_FOUNDATION_IN_PROGRESS",
+  architectureNote: "The service catalog is target-state documentation. The running backend is one Express process; database-backed identity, tenant context, draft election and position APIs are currently production-allowlisted.",
   services: [
     {
       id: "auth-service",
@@ -106,10 +107,11 @@ app.get("/api/architecture", (req, res) => {
 
 // Real identity/session endpoints are mounted before legacy prototype routes.
 app.use("/api", authRouter);
+app.use("/api", electionRouter);
 
 // Legacy mock APIs are intentionally unavailable in production. Only endpoints
-// backed by the database-backed identity foundation are exposed until each
-// remaining SaaS module has a persistent, tenant-scoped implementation.
+// backed by database-backed identity, tenant context and draft election
+// management are exposed until each remaining SaaS module is implemented.
 const productionApiAllowlist = new Set([
   "/architecture",
   "/auth/login",
@@ -118,7 +120,8 @@ const productionApiAllowlist = new Set([
   "/tenant/context",
 ]);
 app.use("/api", (req, res, next) => {
-  if (process.env.NODE_ENV !== "development" && !productionApiAllowlist.has(req.path)) {
+  const isTenantElectionApi = req.path === "/tenant/elections" || req.path.startsWith("/tenant/elections/");
+  if (process.env.NODE_ENV !== "development" && !productionApiAllowlist.has(req.path) && !isTenantElectionApi) {
     res.status(503).json({
       error: "This API module is not production-enabled yet.",
       code: "MODULE_NOT_READY",

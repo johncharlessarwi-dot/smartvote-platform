@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import { Router, type NextFunction, type Request, type Response } from "express";
+import { Router, type NextFunction, type Request, type Response, type RequestHandler } from "express";
+import type { MembershipRole } from "@prisma/client";
 import { databaseConfigured, prisma } from "./db";
 import { verifyPassword } from "./password";
 
@@ -14,8 +15,9 @@ const LOGIN_LIMIT = 10;
 const SECURE_COOKIE = process.env.NODE_ENV !== "development";
 const COOKIE_NAME = SECURE_COOKIE ? "__Host-smartvote_session" : "smartvote_session";
 
-type AuthenticatedRequest = Request & {
+export type AuthenticatedRequest = Request & {
   authContext?: { userId: string; sessionId: string; activeOrganizationId: string };
+  tenantRole?: MembershipRole;
 };
 
 function sha256(value: string): string {
@@ -70,7 +72,7 @@ function originIsTrusted(req: Request): boolean {
   }
 }
 
-function requireTrustedOrigin(req: Request, res: Response, next: NextFunction): void {
+export function requireTrustedOrigin(req: Request, res: Response, next: NextFunction): void {
   if (!originIsTrusted(req)) {
     res.status(403).json({ error: "Request origin is not allowed." });
     return;
@@ -99,7 +101,7 @@ async function consumeLoginAttempt(key: string, limit = LOGIN_LIMIT): Promise<bo
   return (rows[0]?.count ?? limit + 1) <= limit;
 }
 
-async function requireSession(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+export async function requireSession(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
   if (!databaseConfigured) {
     res.status(503).json({ error: "Authentication is unavailable until DATABASE_URL is configured and migrations are applied." });
     return;
@@ -149,6 +151,42 @@ async function requireSession(req: AuthenticatedRequest, res: Response, next: Ne
   } catch {
     res.status(503).json({ error: "Authentication storage is temporarily unavailable." });
   }
+}
+
+export function requireTenantRole(...allowedRoles: MembershipRole[]): RequestHandler {
+  return async (req, res, next) => {
+    const authenticated = (req as AuthenticatedRequest).authContext;
+    if (!authenticated) {
+      res.status(401).json({ error: "Authentication required." });
+      return;
+    }
+
+    try {
+      const membership = await prisma.membership.findFirst({
+        where: {
+          userId: authenticated.userId,
+          organizationId: authenticated.activeOrganizationId,
+          status: "ACTIVE",
+          organization: { is: { status: "ACTIVE" } },
+        },
+        select: { role: true },
+      });
+
+      if (!membership) {
+        res.status(403).json({ error: "An active organization membership is required." });
+        return;
+      }
+      if (!allowedRoles.includes(membership.role)) {
+        res.status(403).json({ error: "Your organization role cannot perform this action." });
+        return;
+      }
+
+      (req as AuthenticatedRequest).tenantRole = membership.role;
+      next();
+    } catch {
+      res.status(503).json({ error: "Organization authorization is temporarily unavailable." });
+    }
+  };
 }
 
 router.post("/auth/login", requireTrustedOrigin, async (req: Request, res: Response) => {

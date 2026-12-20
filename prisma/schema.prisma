@@ -102,6 +102,8 @@ model User {
   memberships     Membership[]
   sessions        Session[]
   candidates      Candidate[]
+  reviewedCandidates Candidate[] @relation("CandidateReviewer")
+  createdElections Election[] @relation("ElectionCreator")
   eligibilities   VoterEligibility[]
   participations  VoterParticipation[]
   auditLogs       AuditLog[]
@@ -151,6 +153,7 @@ model Election {
   startsAt       DateTime?
   endsAt         DateTime?
   createdById    String
+  createdBy      User           @relation("ElectionCreator", fields: [createdById], references: [id], onDelete: Restrict)
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
@@ -161,6 +164,7 @@ model Election {
   ballots        Ballot[]
 
   @@index([organizationId, status])
+  @@index([createdById])
   @@index([startsAt, endsAt])
 }
 
@@ -186,6 +190,7 @@ model Candidate {
   status      CandidateStatus @default(PENDING)
   reviewedAt  DateTime?
   reviewedById String?
+  reviewedBy   User?           @relation("CandidateReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
 
@@ -195,6 +200,7 @@ model Candidate {
   @@unique([positionId, userId])
   @@index([positionId, status])
   @@index([userId])
+  @@index([reviewedById])
 }
 
 model VoterEligibility {
