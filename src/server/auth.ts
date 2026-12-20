@@ -118,7 +118,7 @@ async function requireSession(req: AuthenticatedRequest, res: Response, next: Ne
         tokenHash: sha256(token),
         revokedAt: null,
         expiresAt: { gt: new Date() },
-        user: { disabledAt: null },
+        user: { is: { disabledAt: null } },
         organization: { is: { status: "ACTIVE" } },
       },
       select: { id: true, userId: true, activeOrganizationId: true },
