@@ -88,14 +88,15 @@ export function buildInvitationEmail(
   const base = new URL(process.env.APP_URL!);
   const invitationUrl = new URL("/", base);
   invitationUrl.searchParams.set("acceptInvitation", token);
-  const safeOrganizationName = escapeHtml(organizationName);
+  const plainOrganizationName = organizationName.replace(/[\\r\\n]+/g, " ").trim().slice(0, 120);
+  const safeOrganizationName = escapeHtml(plainOrganizationName);
   const safeRole = escapeHtml(role.replaceAll("_", " ").toLowerCase());
 
   return {
     to,
-    subject: `You have been invited to ${organizationName} on SmartVote`,
+    subject: `You have been invited to ${plainOrganizationName} on SmartVote`,
     html: `<p>You have been invited to join <strong>${safeOrganizationName}</strong> on SmartVote as ${safeRole}.</p><p>Use the secure link below to accept your invitation. It expires in 72 hours and can only be used once.</p><p><a href="${invitationUrl.toString()}">Accept invitation</a></p><p>If you were not expecting this invitation, you can ignore this email.</p>`,
-    text: `You have been invited to join ${organizationName} on SmartVote as ${role.replaceAll("_", " ").toLowerCase()}. Accept your one-time invitation within 72 hours: ${invitationUrl.toString()} If you were not expecting this invitation, ignore this email.`,
+    text: `You have been invited to join ${plainOrganizationName} on SmartVote as ${role.replaceAll("_", " ").toLowerCase()}. Accept your one-time invitation within 72 hours: ${invitationUrl.toString()} If you were not expecting this invitation, ignore this email.`,
   };
 }
 
