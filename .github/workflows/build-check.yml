@@ -29,3 +29,5 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/smartvote?schema=public
