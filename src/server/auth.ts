@@ -290,7 +290,7 @@ router.get("/auth/me", requireSession, async (req: AuthenticatedRequest, res: Re
   }
 });
 
-router.get("/tenant/context", requireSession, async (req: AuthenticatedRequest, res: Response) => {
+router.post("/tenant/context", requireTrustedOrigin, requireSession, async (req: AuthenticatedRequest, res: Response) => {
   const slug = req.get("x-organization-slug")?.trim().toLowerCase();
   if (!slug || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(slug)) {
     res.status(400).json({ error: "A valid x-organization-slug header is required." });
