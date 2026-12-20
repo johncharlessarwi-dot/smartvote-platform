@@ -62,21 +62,21 @@ router.post("/auth/password-reset/request", requireTrustedOrigin, async (req: Re
   }
 
   try {
-    const [ipAllowed, emailAllowed] = await Promise.all([
-      consumePublicAttempt(`password-reset-ip:${req.ip ?? "unknown"}`, 20),
-      consumePublicAttempt(`password-reset-email:${sha256(email)}`, 3),
-    ]);
-    if (!ipAllowed || !emailAllowed) {
+    const ipAllowed = await consumePublicAttempt(`password-reset-ip:${req.ip ?? "unknown"}`, 20);
+    const emailAllowed = await consumePublicAttempt(`password-reset-email:${sha256(email)}`, 3);
+    if (!ipAllowed) {
       res.status(429).json({ error: "Too many password recovery requests. Try again later." });
       return;
     }
 
-    const user = await prisma.user.findFirst({
-      where: { email, emailVerifiedAt: { not: null }, disabledAt: null },
-      select: { id: true, email: true },
-    });
+    // Email-specific throttling intentionally has the same 202 response as an unknown address.
+    if (emailAllowed) {
+      const user = await prisma.user.findFirst({
+        where: { email, emailVerifiedAt: { not: null }, disabledAt: null },
+        select: { id: true, email: true },
+      });
 
-    if (user) {
+      if (user) {
       const token = randomBytes(32).toString("base64url");
       await prisma.$transaction(async (transaction) => {
         await transaction.passwordResetToken.deleteMany({ where: { userId: user.id } });
@@ -94,6 +94,7 @@ router.post("/auth/password-reset/request", requireTrustedOrigin, async (req: Re
       } catch {
         console.error("SmartVote password reset email delivery failed.");
       }
+    }
     }
 
     res.status(202).json({
