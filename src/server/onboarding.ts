@@ -103,6 +103,7 @@ router.post("/organizations/register", requireTrustedOrigin, async (req: Request
           slug: organizationSlug,
           type: organizationType as OrganizationType,
           contactEmail: email,
+          status: "PENDING_VERIFICATION",
         },
         select: { id: true, name: true, slug: true },
       });
@@ -186,7 +187,7 @@ router.post("/auth/verification/resend", requireTrustedOrigin, async (req: Reque
       where: {
         role: "OWNER",
         status: "ACTIVE",
-        organization: { is: { slug: organizationSlug, status: "ACTIVE" } },
+        organization: { is: { slug: organizationSlug, status: "PENDING_VERIFICATION" } },
         user: { is: { email, emailVerifiedAt: null, disabledAt: null } },
       },
       select: { userId: true, user: { select: { email: true } } },
@@ -257,6 +258,12 @@ router.post("/auth/verify-email", requireTrustedOrigin, async (req: Request, res
         where: { userId: existing.userId, role: "OWNER", status: "ACTIVE" },
         select: { organizationId: true },
       });
+      if (membership) {
+        await transaction.organization.updateMany({
+          where: { id: membership.organizationId, status: "PENDING_VERIFICATION" },
+          data: { status: "ACTIVE" },
+        });
+      }
       await transaction.auditLog.create({
         data: {
           organizationId: membership?.organizationId ?? null,
