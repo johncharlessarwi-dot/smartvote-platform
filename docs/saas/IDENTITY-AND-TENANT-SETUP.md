@@ -75,7 +75,7 @@ This is the identity and tenant foundation, not the completed SaaS product.
 
 - Set `MFA_ENCRYPTION_KEY` to a securely generated 32-byte hexadecimal key (64 hex characters). Keep it stable and backed up in a secret manager; changing it without re-encrypting stored TOTP secrets prevents authenticator login.
 - TOTP uses SHA-1, six digits and a 30-second time step with a small clock-drift window, compatible with standard authenticator apps.
-- Recovery codes are random, stored only as hashes and each can be used once. They are displayed only when MFA is enabled; users must store them securely. TOTP time steps are atomically consumed and cannot be replayed.
+- Recovery codes contain 80 bits of random entropy, are stored only as hashes and each can be used once. They are displayed only when MFA is enabled; users must store them securely. TOTP time steps are atomically consumed and cannot be replayed.
 - MFA is optional by default. After all privileged users have enrolled, set `REQUIRE_ADMIN_MFA=true` to block OWNER/ADMIN actions for accounts without MFA. Such users can still sign in to complete enrollment.
 - The server returns the setup secret once. If a user loses both their authenticator and all recovery codes, account recovery requires a controlled operator procedure.
 
