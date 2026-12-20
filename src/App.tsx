@@ -1020,7 +1020,7 @@ export default function App() {
               </div>
               <div className="rounded-2xl border border-slate-200 bg-white p-6">
                 <h2 className="font-bold text-slate-900">Election operations</h2>
-                <p className="mt-2 text-sm text-slate-600">Create and manage draft elections inside this organization. Voter eligibility, candidate approval, ballot casting and verified result publication remain disabled pending their security-reviewed workflows.</p>
+                <p className="mt-2 text-sm text-slate-600">Create and manage draft elections inside this organization. Ballot casting, tallying, verified result publication and election activation remain disabled pending their security-reviewed workflows.</p>
               </div>
             </div>
             <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5" aria-labelledby="tenant-elections-title">
