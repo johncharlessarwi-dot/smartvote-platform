@@ -190,7 +190,7 @@ export default function App() {
   const handleImportTenantVoters = async (electionId: string, e: React.FormEvent) => {
     e.preventDefault();
     const emails = (tenantVoterImportText[electionId] || '')
-      .split(/[\\n,;]+/)
+      .split(/[\n,;]+/)
       .map((email) => email.trim())
       .filter(Boolean);
     if (emails.length === 0 || emails.length > 500) {
