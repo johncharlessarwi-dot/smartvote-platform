@@ -21,7 +21,7 @@ test("organization self-service signup verifies owner email before login", {
     emailFrom: process.env.EMAIL_FROM,
   };
   const originalFetch = globalThis.fetch;
-  let mailPayload: Record<string, unknown> | null = null;
+  const mailCapture: { payload?: Record<string, unknown> } = {};
   let server: ReturnType<ReturnType<typeof express>["listen"]> | undefined;
   let organizationId = "";
   let userId = "";
@@ -38,7 +38,7 @@ test("organization self-service signup verifies owner email before login", {
           ? input.href
           : input.url;
       if (url === "https://api.resend.com/emails") {
-        mailPayload = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        mailCapture.payload = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
         return new Response(JSON.stringify({ id: "email_test_id" }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
@@ -77,10 +77,11 @@ test("organization self-service signup verifies owner email before login", {
     const registrationBody = await registration.json() as { organization: { id: string; slug: string } };
     organizationId = registrationBody.organization.id;
     assert.equal(registrationBody.organization.slug, slug);
-    assert.ok(mailPayload);
-    assert.deepEqual(mailPayload.to, [email]);
+    const capturedMail = mailCapture.payload as Record<string, unknown> | undefined;
+    assert.ok(capturedMail);
+    assert.deepEqual(capturedMail.to, [email]);
 
-    const html = String(mailPayload.html);
+    const html = String(capturedMail.html);
     const link = html.match(/href="([^"]+)"/)?.[1];
     assert.ok(link, "verification email must contain a link");
     const token = new URL(link).searchParams.get("verifyEmail");
