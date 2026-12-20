@@ -18,6 +18,14 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-audit --no-fund
+      - name: Validate PostgreSQL schema
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/smartvote?schema=public
+        run: npx prisma validate
+      - name: Generate Prisma Client
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/smartvote?schema=public
+        run: npx prisma generate
       - run: npm run lint
       - run: npm test
       - run: npm run build
