@@ -8,8 +8,8 @@ export function wouldExceedPlanLimit(limitName: PlanLimitName, currentUsage: num
 export function planLimitResponse(limitName: PlanLimitName, currentUsage: number, maxAllowed: number) {
  return { code: "PLAN_LIMIT_EXCEEDED" as const, error: "Your FREE plan limit has been reached.", limitName, limit: PLAN_LIMIT_LABELS[limitName], currentUsage, maxAllowed, message: "Contact us to increase your limits" };
 }
-export async function recordPlanLimitBlock(tx: Tx, input: { organizationId: string; userId: string; limitName: PlanLimitName; currentUsage: number; maxAllowed: number; targetType: string; targetId?: string | null }) {
- await tx.auditLog.create({ data: { organizationId: input.organizationId, userId: input.userId, action: "PLAN_LIMIT_EXCEEDED", targetType: input.targetType, targetId: input.targetId ?? null, metadata: { ...planLimitResponse(input.limitName, input.currentUsage, input.maxAllowed), plan: "FREE" } } });
+export async function recordPlanLimitBlock(tx: Tx, input: { organizationId: string; userId?: string | null; limitName: PlanLimitName; currentUsage: number; maxAllowed: number; targetType: string; targetId?: string | null }) {
+ await tx.auditLog.create({ data: { organizationId: input.organizationId, userId: input.userId ?? null, action: "PLAN_LIMIT_EXCEEDED", targetType: input.targetType, targetId: input.targetId ?? null, metadata: { ...planLimitResponse(input.limitName, input.currentUsage, input.maxAllowed), plan: "FREE" } } });
 }
 export async function getOrganizationPlanUsage(tx: Tx, organizationId: string) {
  const now = new Date();
