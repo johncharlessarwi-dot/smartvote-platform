@@ -82,7 +82,7 @@ router.get(
 );
 
 router.patch(
-  "/tenant/members/:memberId",
+  "/tenant/members/:userId",
   requireTrustedOrigin,
   requireSession,
   requireTenantRole(...managers),
@@ -106,7 +106,7 @@ router.patch(
 
     try {
       const existing = await prisma.membership.findFirst({
-        where: { userId: routeParam(req, "memberId"), organizationId: organizationId(req) },
+        where: { userId: routeParam(req, "userId"), organizationId: organizationId(req) },
         select: { id: true, userId: true, role: true, status: true },
       });
       if (!existing) {
