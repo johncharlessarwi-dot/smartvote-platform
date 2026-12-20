@@ -4,6 +4,10 @@ import { databaseConfigured, prisma } from "./db";
 import { verifyPassword } from "./password";
 
 const router = Router();
+router.use((_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_LIMIT = 10;
@@ -253,16 +257,33 @@ router.post("/auth/logout", requireTrustedOrigin, async (req: Request, res: Resp
   const token = readCookie(req, COOKIE_NAME);
   if (token) {
     try {
-      await prisma.session.updateMany({
+      const session = await prisma.session.findFirst({
         where: { tokenHash: sha256(token), revokedAt: null },
-        data: { revokedAt: new Date() },
+        select: { id: true, userId: true, activeOrganizationId: true },
       });
+
+      if (session) {
+        await prisma.$transaction(async (transaction) => {
+          await transaction.session.update({
+            where: { id: session.id },
+            data: { revokedAt: new Date() },
+          });
+          await transaction.auditLog.create({
+            data: {
+              organizationId: session.activeOrganizationId,
+              userId: session.userId,
+              action: "AUTH_LOGOUT",
+              targetType: "Session",
+              targetId: session.id,
+            },
+          });
+        });
+      }
     } catch {
       res.status(503).json({ error: "Session revocation could not be confirmed. Please retry." });
       return;
     }
   }
-  res.setHeader("Cache-Control", "no-store");
   res.status(204).end();
 });
 
