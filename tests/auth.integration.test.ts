@@ -72,6 +72,13 @@ test("database-backed login is tenant-scoped, rejects cross-tenant access and re
     const origin = `http://127.0.0.1:${address.port}`;
     const baseUrl = origin;
 
+    const missingOrigin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password, organizationSlug: slug }),
+    });
+    assert.equal(missingOrigin.status, 403);
+
     const failedLogin = await fetch(`${baseUrl}/api/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: origin },
