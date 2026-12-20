@@ -44,6 +44,7 @@ export default function App() {
     orgName: string;
     username: string;
     role: 'SUPER_ADMIN' | 'ORGANIZATION_ADMIN' | 'ORGANIZATION_MANAGER' | 'ELECTION_OFFICER' | 'VIEWER';
+    membershipRole: string;
     email: string;
   }>({
     loggedIn: false,
@@ -51,6 +52,7 @@ export default function App() {
     orgName: '',
     username: '',
     role: 'VIEWER',
+    membershipRole: 'VIEWER',
     email: '',
   });
 
@@ -107,6 +109,7 @@ export default function App() {
         orgName: result.organization.name,
         username: result.user.fullName,
         role: roleMap[result.role] || 'VIEWER',
+        membershipRole: result.role,
         email: result.user.email,
       });
       setSelectedOrgContext(result.organization.id);
@@ -134,6 +137,7 @@ export default function App() {
         orgName: '',
         username: '',
         role: 'VIEWER',
+        membershipRole: 'VIEWER',
         email: '',
       });
       setActiveTab('org-login');
@@ -391,6 +395,7 @@ export default function App() {
           orgName: membership.organization.name,
           username: result.user.fullName,
           role: roleMap[membership.role] || 'VIEWER',
+          membershipRole: membership.role,
           email: result.user.email,
         });
         setActiveTab('tenant-home');
