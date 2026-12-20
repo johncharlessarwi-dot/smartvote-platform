@@ -557,6 +557,9 @@ export default function App() {
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Verified results could not be loaded.');
       setTenantElectionResults((current) => ({ ...current, [electionId]: result }));
+      setTenantElections((current) => current.map((election) =>
+        election.id === electionId ? { ...election, status: result.election.status } : election
+      ));
     } catch (error) {
       setTenantElectionActionErrors((current) => ({
         ...current,
@@ -575,6 +578,9 @@ export default function App() {
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Ballot could not be loaded.');
       setVoterBallots((current) => ({ ...current, [electionId]: result }));
+      setTenantElections((current) => current.map((election) =>
+        election.id === electionId ? { ...election, status: result.election.status } : election
+      ));
       setVoterBallotSelections((current) => current[electionId] ? current : ({
         ...current,
         [electionId]: Object.fromEntries((result.positions || []).map((position: any) => [position.id, '']))
