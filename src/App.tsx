@@ -44,6 +44,7 @@ export default function App() {
     orgName: string;
     username: string;
     role: 'SUPER_ADMIN' | 'ORGANIZATION_ADMIN' | 'ORGANIZATION_MANAGER' | 'ELECTION_OFFICER' | 'VIEWER';
+    membershipRole: string;
     email: string;
   }>({
     loggedIn: false,
@@ -51,6 +52,7 @@ export default function App() {
     orgName: '',
     username: '',
     role: 'VIEWER',
+    membershipRole: 'VIEWER',
     email: '',
   });
 
@@ -70,6 +72,15 @@ export default function App() {
   const [tenantPositionDrafts, setTenantPositionDrafts] = useState<Record<string, string>>({});
   const [tenantPositionErrors, setTenantPositionErrors] = useState<Record<string, string>>({});
   const [tenantPositionCreatingFor, setTenantPositionCreatingFor] = useState<string | null>(null);
+  const [tenantVoterImportText, setTenantVoterImportText] = useState<Record<string, string>>({});
+  const [tenantVoterImportResult, setTenantVoterImportResult] = useState<Record<string, string>>({});
+  const [tenantVoterImportError, setTenantVoterImportError] = useState<Record<string, string>>({});
+  const [tenantVoterImportingFor, setTenantVoterImportingFor] = useState<string | null>(null);
+  const [tenantCandidateApplications, setTenantCandidateApplications] = useState<Record<string, string>>({});
+  const [tenantCandidateMessages, setTenantCandidateMessages] = useState<Record<string, string>>({});
+  const [tenantCandidateErrors, setTenantCandidateErrors] = useState<Record<string, string>>({});
+  const [tenantCandidates, setTenantCandidates] = useState<Record<string, any[]>>({});
+  const [tenantCandidatesLoadingFor, setTenantCandidatesLoadingFor] = useState<string | null>(null);
   const [orgDashboardSubTab, setOrgDashboardSubTab] = useState<'overview' | 'elections' | 'candidates' | 'voters' | 'campaigns' | 'reports' | 'notifications' | 'audit-logs' | 'settings'>('overview');
 
   const handleOrgLogin = async (e: React.FormEvent) => {
@@ -107,6 +118,7 @@ export default function App() {
         orgName: result.organization.name,
         username: result.user.fullName,
         role: roleMap[result.role] || 'VIEWER',
+        membershipRole: result.role,
         email: result.user.email,
       });
       setSelectedOrgContext(result.organization.id);
@@ -134,6 +146,7 @@ export default function App() {
         orgName: '',
         username: '',
         role: 'VIEWER',
+        membershipRole: 'VIEWER',
         email: '',
       });
       setActiveTab('org-login');
@@ -171,7 +184,112 @@ export default function App() {
     }
   };
 
-  const canManageTenantElections = ['ORGANIZATION_ADMIN', 'ORGANIZATION_MANAGER', 'ELECTION_OFFICER'].includes(orgAuthUser.role);
+  const canManageTenantElections = ['OWNER', 'ADMIN', 'ELECTION_OFFICER'].includes(orgAuthUser.membershipRole);
+  const canApplyAsCandidate = ['VOTER', 'CANDIDATE'].includes(orgAuthUser.membershipRole);
+
+  const handleImportTenantVoters = async (electionId: string, e: React.FormEvent) => {
+    e.preventDefault();
+    const emails = (tenantVoterImportText[electionId] || '')
+      .split(/[\n,;]+/)
+      .map((email) => email.trim())
+      .filter(Boolean);
+    if (emails.length === 0 || emails.length > 500) {
+      setTenantVoterImportError((current) => ({ ...current, [electionId]: 'Enter between 1 and 500 email addresses.' }));
+      return;
+    }
+
+    setTenantVoterImportError((current) => ({ ...current, [electionId]: '' }));
+    setTenantVoterImportResult((current) => ({ ...current, [electionId]: '' }));
+    setTenantVoterImportingFor(electionId);
+    try {
+      const response = await fetch(`/api/tenant/elections/${electionId}/voters/import`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ emails })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Voter import failed.');
+      const unmatched = result.unmatchedEmails?.length || 0;
+      setTenantVoterImportResult((current) => ({
+        ...current,
+        [electionId]: `Imported ${result.importedCount} voter(s). ${unmatched} email(s) did not match an active VOTER member.`
+      }));
+      setTenantVoterImportText((current) => ({ ...current, [electionId]: '' }));
+    } catch (error) {
+      setTenantVoterImportError((current) => ({
+        ...current,
+        [electionId]: error instanceof Error ? error.message : 'Voter import failed.'
+      }));
+    } finally {
+      setTenantVoterImportingFor(null);
+    }
+  };
+
+  const handleApplyForTenantPosition = async (electionId: string, positionId: string, e: React.FormEvent) => {
+    e.preventDefault();
+    const key = `${electionId}:${positionId}`;
+    setTenantCandidateErrors((current) => ({ ...current, [key]: '' }));
+    setTenantCandidateMessages((current) => ({ ...current, [key]: '' }));
+    try {
+      const response = await fetch(`/api/tenant/elections/${electionId}/positions/${positionId}/candidates`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ manifesto: tenantCandidateApplications[key] || '' })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Candidate application failed.');
+      setTenantCandidateMessages((current) => ({ ...current, [key]: 'Application submitted and awaiting review.' }));
+      setTenantCandidateApplications((current) => ({ ...current, [key]: '' }));
+    } catch (error) {
+      setTenantCandidateErrors((current) => ({
+        ...current,
+        [key]: error instanceof Error ? error.message : 'Candidate application failed.'
+      }));
+    }
+  };
+
+  const handleLoadTenantCandidates = async (electionId: string) => {
+    setTenantCandidatesLoadingFor(electionId);
+    try {
+      const response = await fetch(`/api/tenant/elections/${electionId}/candidates`, { credentials: 'include' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Candidate list could not be loaded.');
+      setTenantCandidates((current) => ({ ...current, [electionId]: result.candidates || [] }));
+    } catch (error) {
+      setTenantCandidateErrors((current) => ({
+        ...current,
+        [electionId]: error instanceof Error ? error.message : 'Candidate list could not be loaded.'
+      }));
+    } finally {
+      setTenantCandidatesLoadingFor(null);
+    }
+  };
+
+  const handleReviewTenantCandidate = async (electionId: string, candidateId: string, status: 'APPROVED' | 'REJECTED') => {
+    try {
+      const response = await fetch(`/api/tenant/elections/${electionId}/candidates/${candidateId}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Candidate review failed.');
+      setTenantCandidates((current) => ({
+        ...current,
+        [electionId]: (current[electionId] || []).map((candidate) =>
+          candidate.id === candidateId ? { ...candidate, status: result.candidate.status } : candidate
+        )
+      }));
+    } catch (error) {
+      setTenantCandidateErrors((current) => ({
+        ...current,
+        [electionId]: error instanceof Error ? error.message : 'Candidate review failed.'
+      }));
+    }
+  };
 
   const handleCreateTenantPosition = async (electionId: string, e: React.FormEvent) => {
     e.preventDefault();
@@ -391,6 +509,7 @@ export default function App() {
           orgName: membership.organization.name,
           username: result.user.fullName,
           role: roleMap[membership.role] || 'VIEWER',
+          membershipRole: membership.role,
           email: result.user.email,
         });
         setActiveTab('tenant-home');
@@ -901,7 +1020,7 @@ export default function App() {
               </div>
               <div className="rounded-2xl border border-slate-200 bg-white p-6">
                 <h2 className="font-bold text-slate-900">Election operations</h2>
-                <p className="mt-2 text-sm text-slate-600">Create and manage draft elections inside this organization. Voter eligibility, candidate approval, ballot casting and verified result publication remain disabled pending their security-reviewed workflows.</p>
+                <p className="mt-2 text-sm text-slate-600">Create and manage draft elections inside this organization. Ballot casting, tallying, verified result publication and election activation remain disabled pending their security-reviewed workflows.</p>
               </div>
             </div>
             <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5" aria-labelledby="tenant-elections-title">
@@ -991,6 +1110,83 @@ export default function App() {
                         </form>
                       )}
                       {tenantPositionErrors[election.id] && <p role="alert" className="mt-2 text-xs text-red-600">{tenantPositionErrors[election.id]}</p>}
+
+                      {canManageTenantElections && election.status === 'DRAFT' && (
+                        <form onSubmit={(event) => handleImportTenantVoters(election.id, event)} className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+                          <label className="block text-xs font-bold text-slate-700">Import eligible voter emails</label>
+                          <textarea
+                            rows={3}
+                            value={tenantVoterImportText[election.id] || ''}
+                            onChange={(event) => setTenantVoterImportText((current) => ({ ...current, [election.id]: event.target.value }))}
+                            placeholder="One email per line, or separate with commas"
+                            className="w-full rounded-lg border border-slate-200 bg-white p-3 text-sm"
+                          />
+                          <div className="flex justify-end">
+                            <button type="submit" disabled={tenantVoterImportingFor === election.id} className="rounded-lg bg-slate-800 px-4 py-2 text-xs font-bold text-white disabled:opacity-60">
+                              {tenantVoterImportingFor === election.id ? 'Importing...' : 'Import up to 500 voters'}
+                            </button>
+                          </div>
+                          {tenantVoterImportResult[election.id] && <p className="text-xs text-emerald-700">{tenantVoterImportResult[election.id]}</p>}
+                          {tenantVoterImportError[election.id] && <p role="alert" className="text-xs text-red-600">{tenantVoterImportError[election.id]}</p>}
+                        </form>
+                      )}
+
+                      {canApplyAsCandidate && election.status === 'DRAFT' && election.positions?.length > 0 && (
+                        <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50/50 p-4 space-y-3">
+                          <p className="text-xs font-bold text-blue-900">Candidate applications</p>
+                          {election.positions.map((position: any) => {
+                            const key = `${election.id}:${position.id}`;
+                            return (
+                              <form key={position.id} onSubmit={(event) => handleApplyForTenantPosition(election.id, position.id, event)} className="rounded-lg bg-white p-3 space-y-2">
+                                <label className="block text-sm font-bold text-slate-800">Apply for {position.name}</label>
+                                <textarea
+                                  rows={2}
+                                  maxLength={3000}
+                                  value={tenantCandidateApplications[key] || ''}
+                                  onChange={(event) => setTenantCandidateApplications((current) => ({ ...current, [key]: event.target.value }))}
+                                  placeholder="Your manifesto (up to 3,000 characters)"
+                                  className="w-full rounded-lg border border-slate-200 p-2 text-sm"
+                                />
+                                <div className="flex justify-end">
+                                  <button type="submit" className="rounded-lg bg-blue-900 px-4 py-2 text-xs font-bold text-white">Submit application</button>
+                                </div>
+                                {tenantCandidateMessages[key] && <p className="text-xs text-emerald-700">{tenantCandidateMessages[key]}</p>}
+                                {tenantCandidateErrors[key] && <p role="alert" className="text-xs text-red-600">{tenantCandidateErrors[key]}</p>}
+                              </form>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {canManageTenantElections && (
+                        <div className="mt-4 border-t border-slate-100 pt-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-slate-700">Candidate applications</p>
+                            <button type="button" onClick={() => handleLoadTenantCandidates(election.id)} disabled={tenantCandidatesLoadingFor === election.id} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-60">
+                              {tenantCandidatesLoadingFor === election.id ? 'Loading...' : 'Load applications'}
+                            </button>
+                          </div>
+                          {tenantCandidateErrors[election.id] && <p role="alert" className="mt-2 text-xs text-red-600">{tenantCandidateErrors[election.id]}</p>}
+                          {(tenantCandidates[election.id] || []).map((candidate) => (
+                            <div key={candidate.id} className="mt-3 rounded-lg border border-slate-200 p-3">
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div>
+                                  <p className="text-sm font-bold text-slate-800">{candidate.user.fullName} · {candidate.position.name}</p>
+                                  <p className="text-xs text-slate-500">{candidate.user.email}</p>
+                                  {candidate.manifesto && <p className="mt-2 text-sm text-slate-600">{candidate.manifesto}</p>}
+                                </div>
+                                <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600">{candidate.status}</span>
+                              </div>
+                              {candidate.status === 'PENDING' && election.status === 'DRAFT' && (
+                                <div className="mt-3 flex justify-end gap-2">
+                                  <button type="button" onClick={() => handleReviewTenantCandidate(election.id, candidate.id, 'REJECTED')} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700">Reject</button>
+                                  <button type="button" onClick={() => handleReviewTenantCandidate(election.id, candidate.id, 'APPROVED')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white">Approve</button>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </article>
                   ))}
                 </div>

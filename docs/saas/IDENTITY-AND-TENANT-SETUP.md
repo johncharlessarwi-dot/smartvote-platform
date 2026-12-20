@@ -48,7 +48,7 @@ State-changing authentication requests require a same-origin `Origin` header. Se
 This is the identity and tenant foundation, not the completed SaaS product.
 
 - Self-service registration, invitations, email verification delivery, password reset and MFA are not implemented. The bootstrap owner is marked verified because the operator provisions that identity out of band.
-- Tenant-scoped organization onboarding, memberships/invitations, clubs, voter eligibility/import, candidate application and approval, audit reporting and subscription billing are not complete. Draft election and position APIs are implemented; election scheduling/activation is not.
+- Tenant-scoped organization onboarding, memberships/invitations, clubs, audit reporting and subscription billing are not complete. Draft election/position management, voter eligibility import for existing VOTER members, candidate applications and candidate review are implemented. Election scheduling/activation is not.
 - Legacy demo APIs outside identity, tenant context and draft election/position management return `503 MODULE_NOT_READY` outside explicit development mode. Do not remove the production allowlist guard until each module has server-side authorization and integration tests.
 - The browser tenant landing page shows only verified account/organization context. It does not represent live election data.
 - The schema deliberately separates voter participation from ballot contents. This separation alone does **not** prove ballot anonymity: timestamps, operational logs, encryption-key custody, administrator access and correlation risks still require a formal threat model and independent cryptographic review.

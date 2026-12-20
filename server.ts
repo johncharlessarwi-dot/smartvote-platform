@@ -6,6 +6,7 @@ import { GoogleGenAI } from "@google/genai";
 import { parseAiChatInput } from "./src/ai-input";
 import { authRouter } from "./src/server/auth";
 import { electionRouter } from "./src/server/elections";
+import { voterCandidateRouter } from "./src/server/voters-candidates";
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -108,6 +109,7 @@ app.get("/api/architecture", (req, res) => {
 // Real identity/session endpoints are mounted before legacy prototype routes.
 app.use("/api", authRouter);
 app.use("/api", electionRouter);
+app.use("/api", voterCandidateRouter);
 
 // Legacy mock APIs are intentionally unavailable in production. Only endpoints
 // backed by database-backed identity, tenant context and draft election
