@@ -45,7 +45,7 @@ const architectureData = {
   version: "0.2.0-prototype",
   architectureType: "Modular monolith with an incremental multi-tenant SaaS foundation",
   implementationStatus: "SAAS_FOUNDATION_IN_PROGRESS",
-  architectureNote: "The service catalog is target-state documentation. The running backend is one Express process; database-backed identity, tenant context, draft election and position APIs are currently production-allowlisted.",
+  architectureNote: "The service catalog is target-state documentation. The running backend is one Express process; database-backed identity, tenant context, election lifecycle, eligibility, nominations and encrypted ballot submission are production-allowlisted. Results tally and publication remain unimplemented.",
   services: [
     {
       id: "auth-service",
