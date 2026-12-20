@@ -45,7 +45,6 @@ export default function App() {
     username: string;
     role: 'SUPER_ADMIN' | 'ORGANIZATION_ADMIN' | 'ORGANIZATION_MANAGER' | 'ELECTION_OFFICER' | 'VIEWER';
     email: string;
-    token: string;
   }>({
     loggedIn: false,
     orgId: '',
@@ -53,7 +52,6 @@ export default function App() {
     username: '',
     role: 'VIEWER',
     email: '',
-    token: ''
   });
 
   const [orgLoginEmail, setOrgLoginEmail] = useState('');
@@ -99,7 +97,6 @@ export default function App() {
         username: result.user.fullName,
         role: roleMap[result.role] || 'VIEWER',
         email: result.user.email,
-        token: ''
       });
       setSelectedOrgContext(result.organization.id);
       setActiveTab('org-dashboard');
@@ -127,7 +124,6 @@ export default function App() {
         username: '',
         role: 'VIEWER',
         email: '',
-        token: ''
       });
       setActiveTab('org-login');
     }
@@ -318,7 +314,6 @@ export default function App() {
           username: result.user.fullName,
           role: roleMap[membership.role] || 'VIEWER',
           email: result.user.email,
-          token: ''
         });
         setActiveTab('tenant-home');
       })
