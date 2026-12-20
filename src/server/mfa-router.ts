@@ -254,6 +254,10 @@ router.post(
 
     try {
       const context = authContext(req);
+      if (!(await consumeMfaAttempt(context.userId, req.ip ?? "unknown"))) {
+        res.status(429).json({ error: "Too many MFA verification attempts. Try again after 15 minutes." });
+        return;
+      }
       const user = await prisma.user.findUnique({
         where: { id: context.userId },
         select: { mfaEnabled: true, mfaSecretEncrypted: true },
