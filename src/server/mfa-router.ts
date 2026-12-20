@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Router, type RequestHandler, type Response } from "express";
 import { prisma } from "./db";
 import {
@@ -49,6 +50,27 @@ const requireMfaManager: RequestHandler = async (req, res, next) => {
     res.status(503).json({ error: "MFA authorization is temporarily unavailable." });
   }
 };
+
+async function consumeMfaAttempt(userId: string, ip: string): Promise<boolean> {
+  const keyHash = createHash("sha256").update(`mfa:${userId}:${ip}`).digest("hex");
+  const resetAt = new Date(Date.now() + 15 * 60 * 1000);
+  const rows = await prisma.$queryRaw<Array<{ count: number }>>`
+    INSERT INTO "RateLimitBucket" ("keyHash", "count", "resetAt", "updatedAt")
+    VALUES (${keyHash}, 1, ${resetAt}, NOW())
+    ON CONFLICT ("keyHash") DO UPDATE SET
+      "count" = CASE
+        WHEN "RateLimitBucket"."resetAt" <= NOW() THEN 1
+        ELSE "RateLimitBucket"."count" + 1
+      END,
+      "resetAt" = CASE
+        WHEN "RateLimitBucket"."resetAt" <= NOW() THEN EXCLUDED."resetAt"
+        ELSE "RateLimitBucket"."resetAt"
+      END,
+      "updatedAt" = NOW()
+    RETURNING "count"
+  `;
+  return (rows[0]?.count ?? 6) <= 5;
+}
 
 function authContext(req: AuthenticatedRequest) {
   return req.authContext!;
@@ -152,6 +174,10 @@ router.post(
 
     try {
       const context = authContext(req);
+      if (!(await consumeMfaAttempt(context.userId, req.ip ?? "unknown"))) {
+        res.status(429).json({ error: "Too many MFA verification attempts. Try again after 15 minutes." });
+        return;
+      }
       const user = await prisma.user.findUnique({
         where: { id: context.userId },
         select: { mfaEnabled: true, mfaSecretEncrypted: true },
