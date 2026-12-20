@@ -1,4 +1,4 @@
-CREATE TYPE "InvitationStatus" AS ENUM ('PENDING', 'ACCEPTED', 'REVOKED');
+CREATE TYPE "InvitationStatus" AS ENUM ('PENDING', 'ACCEPTED', 'REVOKED', 'EXPIRED');
 
 CREATE TABLE "Invitation" (
   "id" TEXT NOT NULL,
