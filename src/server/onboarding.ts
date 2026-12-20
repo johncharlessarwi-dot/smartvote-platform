@@ -54,7 +54,7 @@ async function consumePublicAttempt(key: string, limit: number): Promise<boolean
 
 function rateLimitKey(req: Request, action: string): string {
   // Do not trust forwarded IP headers unless a separately reviewed proxy trust policy is configured.
-  return `${action}:${req.socket.remoteAddress ?? "unknown"}`;
+  return `${action}:${req.ip ?? req.socket.remoteAddress ?? "unknown"}`;
 }
 
 router.post("/organizations/register", requireTrustedOrigin, async (req: Request, res: Response) => {
