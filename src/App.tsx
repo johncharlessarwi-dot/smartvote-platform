@@ -61,6 +61,8 @@ export default function App() {
   const [orgLoginOrganizationSlug, setOrgLoginOrganizationSlug] = useState('');
   const [orgLoginError, setOrgLoginError] = useState('');
   const [orgLoginBusy, setOrgLoginBusy] = useState(false);
+  const [mfaRequired, setMfaRequired] = useState(false);
+  const [mfaCode, setMfaCode] = useState('');
   const [showPasswordReset, setShowPasswordReset] = useState(false);
   const [passwordResetEmail, setPasswordResetEmail] = useState('');
   const [passwordResetBusy, setPasswordResetBusy] = useState(false);
@@ -113,6 +115,16 @@ export default function App() {
   const [tenantOrganizationSaving, setTenantOrganizationSaving] = useState(false);
   const [tenantOrganizationError, setTenantOrganizationError] = useState('');
   const [tenantOrganizationMessage, setTenantOrganizationMessage] = useState('');
+  const [mfaStatus, setMfaStatus] = useState<{ enabled: boolean; requiredForAdminActions: boolean; setupAvailable: boolean } | null>(null);
+  const [mfaLoading, setMfaLoading] = useState(false);
+  const [mfaBusy, setMfaBusy] = useState(false);
+  const [mfaSecret, setMfaSecret] = useState('');
+  const [mfaOtpauthUri, setMfaOtpauthUri] = useState('');
+  const [mfaSetupCode, setMfaSetupCode] = useState('');
+  const [mfaDisableCode, setMfaDisableCode] = useState('');
+  const [mfaRecoveryCodes, setMfaRecoveryCodes] = useState<string[]>([]);
+  const [mfaError, setMfaError] = useState('');
+  const [mfaMessage, setMfaMessage] = useState('');
   const [tenantInvitationEmail, setTenantInvitationEmail] = useState('');
   const [tenantInvitationRole, setTenantInvitationRole] = useState('VOTER');
   const [tenantInvitationToken, setTenantInvitationToken] = useState('');
@@ -139,13 +151,17 @@ export default function App() {
         body: JSON.stringify({
           email: orgLoginEmail,
           password: orgLoginPassword,
-          organizationSlug: orgLoginOrganizationSlug
+          organizationSlug: orgLoginOrganizationSlug,
+          ...(mfaCode ? { mfaCode } : {})
         })
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
+        if (result.code === 'MFA_REQUIRED') setMfaRequired(true);
         throw new Error(result.error || 'Sign-in could not be completed.');
       }
+      setMfaRequired(false);
+      setMfaCode('');
 
       const roleMap: Record<string, 'SUPER_ADMIN' | 'ORGANIZATION_ADMIN' | 'ORGANIZATION_MANAGER' | 'ELECTION_OFFICER' | 'VIEWER'> = {
         OWNER: 'ORGANIZATION_ADMIN',
@@ -302,6 +318,8 @@ export default function App() {
   };
 
   const handleOrgLogout = async () => {
+    setMfaRequired(false);
+    setMfaCode('');
     try {
       await fetch('/api/auth/logout', {
         method: 'POST',
@@ -351,6 +369,93 @@ export default function App() {
       setTenantOrganizationError(error instanceof Error ? error.message : 'Organization profile could not be saved.');
     } finally {
       setTenantOrganizationSaving(false);
+    }
+  };
+
+
+  const handleCopyMfaRecoveryCodes = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is unavailable.');
+      await navigator.clipboard.writeText(mfaRecoveryCodes.join('\n'));
+      setMfaMessage('Recovery codes copied. Store them in a safe place.');
+    } catch {
+      setMfaError('Copy was unavailable. Select and copy the codes manually.');
+    }
+  };
+
+  const handleStartMfaSetup = async () => {
+    setMfaError('');
+    setMfaMessage('');
+    setMfaBusy(true);
+    try {
+      const response = await fetch('/api/auth/mfa/setup', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'MFA setup could not be started.');
+      setMfaSecret(result.secret);
+      setMfaOtpauthUri(result.otpauthUri);
+      setMfaSetupCode('');
+      setMfaRecoveryCodes([]);
+      setMfaMessage('Add the secret to your authenticator app, then enter its current six-digit code.');
+    } catch (error) {
+      setMfaError(error instanceof Error ? error.message : 'MFA setup could not be started.');
+    } finally {
+      setMfaBusy(false);
+    }
+  };
+
+  const handleEnableMfa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMfaError('');
+    setMfaMessage('');
+    setMfaBusy(true);
+    try {
+      const response = await fetch('/api/auth/mfa/enable', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: mfaSetupCode })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'MFA could not be enabled.');
+      setMfaStatus((current) => current ? { ...current, enabled: true } : current);
+      setMfaRecoveryCodes(result.recoveryCodes || []);
+      setMfaSecret('');
+      setMfaOtpauthUri('');
+      setMfaSetupCode('');
+      setMfaMessage(result.message || 'MFA enabled. Save your recovery codes now.');
+    } catch (error) {
+      setMfaError(error instanceof Error ? error.message : 'MFA could not be enabled.');
+    } finally {
+      setMfaBusy(false);
+    }
+  };
+
+  const handleDisableMfa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMfaError('');
+    setMfaMessage('');
+    setMfaBusy(true);
+    try {
+      const response = await fetch('/api/auth/mfa/disable', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: mfaDisableCode })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'MFA could not be disabled.');
+      setMfaStatus((current) => current ? { ...current, enabled: false } : current);
+      setMfaRecoveryCodes([]);
+      setMfaDisableCode('');
+      setMfaMessage(result.message || 'MFA disabled.');
+    } catch (error) {
+      setMfaError(error instanceof Error ? error.message : 'MFA could not be disabled.');
+    } finally {
+      setMfaBusy(false);
     }
   };
 
@@ -854,6 +959,38 @@ export default function App() {
       })
       .finally(() => {
         if (!cancelled) setTenantOrganizationLoading(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [orgAuthUser.loggedIn, orgAuthUser.orgId]);
+
+  useEffect(() => {
+    if (!orgAuthUser.loggedIn) {
+      setMfaStatus(null);
+      setMfaSecret('');
+      setMfaOtpauthUri('');
+      setMfaSetupCode('');
+      setMfaDisableCode('');
+      setMfaRecoveryCodes([]);
+      setMfaError('');
+      setMfaMessage('');
+      setMfaLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setMfaLoading(true);
+    fetch('/api/auth/mfa/status', { credentials: 'include' })
+      .then(async (response) => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Could not load MFA status.');
+        if (!cancelled) setMfaStatus(result);
+      })
+      .catch((error) => {
+        if (!cancelled) setMfaError(error instanceof Error ? error.message : 'Could not load MFA status.');
+      })
+      .finally(() => {
+        if (!cancelled) setMfaLoading(false);
       });
 
     return () => { cancelled = true; };
@@ -1463,6 +1600,62 @@ export default function App() {
                 </form>
               )}
             </section>
+            {['OWNER', 'ADMIN'].includes(orgAuthUser.membershipRole) && (
+              <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4" aria-labelledby="tenant-mfa-title">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 id="tenant-mfa-title" className="text-lg font-extrabold text-slate-900">Account security · Multi-factor authentication</h2>
+                    <p className="mt-1 text-sm text-slate-500">Protect organization owner and administrator access with a TOTP authenticator app.</p>
+                  </div>
+                  {mfaStatus && <span className={mfaStatus.enabled ? "rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800" : "rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800"}>{mfaStatus.enabled ? "MFA ENABLED" : "MFA NOT ENABLED"}</span>}
+                </div>
+                {mfaLoading && <p role="status" className="text-sm text-slate-500">Checking MFA status...</p>}
+                {mfaStatus?.requiredForAdminActions && !mfaStatus.enabled && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">MFA is required for privileged organization actions. Enroll this account to unlock administration.</p>}
+                {!mfaStatus?.setupAvailable && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">MFA setup is unavailable until the server has a valid MFA_ENCRYPTION_KEY.</p>}
+                {mfaStatus?.enabled ? (
+                  <form onSubmit={handleDisableMfa} className="grid gap-3 md:grid-cols-[1fr_auto]">
+                    <div>
+                      <label htmlFor="mfa-disable-code" className="mb-1 block text-xs font-bold text-slate-700">Authenticator or unused recovery code</label>
+                      <input id="mfa-disable-code" required value={mfaDisableCode} onChange={(e) => setMfaDisableCode(e.target.value)} autoComplete="one-time-code" className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-sm" placeholder="Enter current code" />
+                    </div>
+                    <div className="flex items-end">
+                      <button type="submit" disabled={mfaBusy} className="w-full rounded-xl border border-red-200 bg-red-50 px-5 py-3 text-xs font-bold text-red-700 disabled:opacity-60">{mfaBusy ? "Updating..." : "Disable MFA"}</button>
+                    </div>
+                  </form>
+                ) : mfaSecret ? (
+                  <div className="space-y-4">
+                    <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 space-y-2">
+                      <p className="text-xs font-bold text-blue-900">1. Add this account to your authenticator app</p>
+                      <p className="text-xs text-blue-800">Enter the secret manually in an authenticator app using time-based one-time passwords (TOTP).</p>
+                      <code className="block break-all rounded-lg bg-white p-3 font-mono text-sm text-slate-900">{mfaSecret}</code>
+                      <label htmlFor="mfa-otpauth-uri" className="block text-[11px] font-bold text-blue-900">Provisioning URI (optional)</label>
+                      <textarea id="mfa-otpauth-uri" readOnly rows={2} value={mfaOtpauthUri} className="w-full rounded-lg border border-blue-100 bg-white p-2 font-mono text-[10px] text-slate-600" />
+                    </div>
+                    <form onSubmit={handleEnableMfa} className="grid gap-3 md:grid-cols-[1fr_auto]">
+                      <div>
+                        <label htmlFor="mfa-setup-code" className="mb-1 block text-xs font-bold text-slate-700">2. Enter the current six-digit code</label>
+                        <input id="mfa-setup-code" required pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" value={mfaSetupCode} onChange={(e) => setMfaSetupCode(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-sm" placeholder="000000" />
+                      </div>
+                      <div className="flex items-end">
+                        <button type="submit" disabled={mfaBusy} className="w-full rounded-xl bg-blue-900 px-5 py-3 text-xs font-bold text-white disabled:opacity-60">{mfaBusy ? "Verifying..." : "Verify and enable MFA"}</button>
+                      </div>
+                    </form>
+                  </div>
+                ) : (
+                  <button type="button" onClick={handleStartMfaSetup} disabled={mfaBusy || mfaLoading || !mfaStatus?.setupAvailable} className="rounded-xl bg-blue-900 px-5 py-3 text-xs font-bold text-white disabled:opacity-60">{mfaBusy ? "Preparing setup..." : "Set up authenticator MFA"}</button>
+                )}
+                {mfaRecoveryCodes.length > 0 && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-2">
+                    <h3 className="text-sm font-extrabold text-amber-900">Save your recovery codes now</h3>
+                    <p className="text-xs text-amber-800">Each code works once. SmartVote stores only hashes and cannot show these codes again.</p>
+                    <textarea readOnly rows={5} value={mfaRecoveryCodes.join('\n')} className="w-full rounded-lg border border-amber-200 bg-white p-3 font-mono text-sm text-slate-900" />
+                    <button type="button" onClick={handleCopyMfaRecoveryCodes} className="text-xs font-bold text-amber-900 underline">Copy recovery codes</button>
+                  </div>
+                )}
+                {mfaError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{mfaError}</p>}
+                {mfaMessage && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{mfaMessage}</p>}
+              </section>
+            )}
             <div className="grid gap-4 md:grid-cols-2">
               <div className="rounded-2xl border border-slate-200 bg-white p-6">
                 <h2 className="font-bold text-slate-900">Organization identity</h2>
@@ -3186,7 +3379,7 @@ export default function App() {
                     required
                     autoComplete="organization"
                     value={orgLoginOrganizationSlug}
-                    onChange={(e) => setOrgLoginOrganizationSlug(e.target.value.toLowerCase())}
+                    onChange={(e) => { setOrgLoginOrganizationSlug(e.target.value.toLowerCase()); setMfaRequired(false); setMfaCode(''); }}
                     placeholder="e.g. mwenge-catholic-university"
                     pattern="[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-semibold text-slate-800"
@@ -3200,7 +3393,7 @@ export default function App() {
                     required
                     autoComplete="username"
                     value={orgLoginEmail}
-                    onChange={(e) => setOrgLoginEmail(e.target.value)}
+                    onChange={(e) => { setOrgLoginEmail(e.target.value); setMfaRequired(false); setMfaCode(''); }}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-medium"
                   />
                 </div>
@@ -3216,6 +3409,23 @@ export default function App() {
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-mono"
                   />
                 </div>
+                {mfaRequired && (
+                  <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 space-y-2">
+                    <label htmlFor="org-login-mfa-code" className="block font-bold text-blue-900">Authenticator code or unused recovery code</label>
+                    <input
+                      id="org-login-mfa-code"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      required
+                      value={mfaCode}
+                      onChange={(e) => setMfaCode(e.target.value)}
+                      placeholder="6-digit code"
+                      className="w-full rounded-xl border border-blue-200 bg-white p-3 font-mono"
+                    />
+                    <p className="text-[11px] text-blue-800">Use your authenticator app or one of your saved recovery codes.</p>
+                  </div>
+                )}
 
                 <div className="flex justify-end pt-1">
                   <button type="button" onClick={() => { setPasswordResetEmail(orgLoginEmail); setPasswordResetError(''); setPasswordResetMessage(''); setShowOrgSignup(false); setShowPasswordReset(true); }} className="font-bold text-blue-700 hover:underline">Forgot password?</button>
