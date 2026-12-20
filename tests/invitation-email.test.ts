@@ -9,11 +9,13 @@ test("invitation email links to the in-app acceptance flow and escapes organizat
     const email = buildInvitationEmail(
       "member@example.test",
       "one-time-secret-token",
-      '<img src=x onerror="alert(1)">',
+      '<img src=x onerror="alert(1)">\\r\\nBcc: attacker@example.test',
       "ELECTION_OFFICER",
     );
     assert.equal(email.to, "member@example.test");
     assert.match(email.subject, /SmartVote/);
+    assert.ok(!email.subject.includes("\\r"));
+    assert.ok(!email.subject.includes("\\n"));
     assert.ok(email.html.includes("&lt;img"));
     assert.ok(!email.html.includes("<img"));
     assert.ok(email.html.includes("election officer"));
