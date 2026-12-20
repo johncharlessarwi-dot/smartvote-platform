@@ -1,6 +1,5 @@
 import { Router, type Request, type Response } from "express";
 import { prisma } from "./db";
-import { getOrganizationPlanUsage } from "./plan-limits";
 import {
   requireSession,
   requireTenantRole,
@@ -48,20 +47,6 @@ function parseLogoUrl(value: unknown): { valid: boolean; value: string | null } 
     return { valid: false, value: null };
   }
 }
-
-router.get(
-  "/tenant/plan-usage",
-  requireSession,
-  requireTenantRole(...organizationManagers),
-  async (req: AuthenticatedRequest, res: Response) => {
-    try {
-      const usage = await prisma.$transaction((tx) => getOrganizationPlanUsage(tx, activeOrganizationId(req)));
-      res.json(usage);
-    } catch {
-      res.status(503).json({ error: "Plan usage is temporarily unavailable." });
-    }
-  },
-);
 
 router.get(
   "/tenant/organization",
