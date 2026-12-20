@@ -757,10 +757,13 @@ export default function App() {
       setTenantOrganizationForm({ name: '', contactEmail: '', logoUrl: '' });
       setTenantOrganizationError('');
       setTenantOrganizationMessage('');
+      setTenantOrganizationLoading(false);
       return;
     }
 
     let cancelled = false;
+    setTenantOrganizationError('');
+    setTenantOrganizationMessage('');
     setTenantOrganizationLoading(true);
     fetch('/api/tenant/organization', { credentials: 'include' })
       .then(async (response) => {
@@ -1370,8 +1373,8 @@ export default function App() {
                     <input id="tenant-org-logo-url" type="url" value={tenantOrganizationForm.logoUrl} onChange={(e) => setTenantOrganizationForm((current) => ({ ...current, logoUrl: e.target.value }))} placeholder="https://cdn.example.com/logo.png" disabled={!['OWNER', 'ADMIN'].includes(orgAuthUser.membershipRole)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm disabled:opacity-70" />
                   </div>
                   <div>
-                    <label htmlFor="tenant-org-slug" className="mb-1 block text-xs font-bold text-slate-700">Workspace slug (read-only)</label>
-                    <input id="tenant-org-slug" value={tenantOrganizationLoading ? '' : tenantOrganizationForm.name ? orgAuthUser.orgId : ''} disabled readOnly className="w-full rounded-xl border border-slate-200 bg-slate-100 p-3 font-mono text-sm text-slate-500" />
+                    <label htmlFor="tenant-org-id" className="mb-1 block text-xs font-bold text-slate-700">Tenant ID (read-only)</label>
+                    <input id="tenant-org-id" value={orgAuthUser.orgId} disabled readOnly className="w-full rounded-xl border border-slate-200 bg-slate-100 p-3 font-mono text-sm text-slate-500" />
                   </div>
                   <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                     <div className="space-y-1">
@@ -3627,9 +3630,7 @@ export default function App() {
                     <input type="text" disabled defaultValue={orgAuthUser.orgId} className="w-full bg-slate-100 border border-slate-200 rounded-xl p-3 font-mono text-slate-500" />
                   </div>
                   <div className="pt-2">
-                    <button onClick={() => alert("Organization settings saved successfully.")} className="px-6 py-3 bg-blue-900 text-white font-bold rounded-xl hover:bg-blue-800 transition">
-                      Save Changes
-                    </button>
+                    <p className="text-xs text-amber-700">This legacy preview form is read-only. Use the verified organization workspace profile form to save changes.</p>
                   </div>
                 </div>
               </div>
@@ -3644,9 +3645,9 @@ export default function App() {
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
           <div>© 2026 SmartVote AI Enterprise Election Platform. All rights reserved.</div>
           <div className="flex space-x-6 text-slate-400 font-mono text-[11px]">
-            <span>TENANT_ISOLATION: STRICT</span>
-            <span>ENCRYPTION: AES-256</span>
-            <span>STATUS: 99.99% UPTIME</span>
+            <span>TENANT_SCOPE: SESSION-BOUND</span>
+            <span>BALLOT_SECURITY: NOT CERTIFIED</span>
+            <span>SERVICE_SLA: NOT PUBLISHED</span>
           </div>
         </div>
       </footer>
