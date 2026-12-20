@@ -46,24 +46,27 @@ function ballotKeys(): { encryption: Buffer; integrity: Buffer } | null {
   return { encryption: encryptionKey, integrity: integrityKey };
 }
 
-export function encryptBallot(payload: unknown): { encryptedPayload: string; integrityDigest: string } | null {
+export function encryptBallot(payload: unknown, electionId: string): { encryptedPayload: string; integrityDigest: string } | null {
   const keys = ballotKeys();
   if (!keys) return null;
   const iv = randomBytes(12);
+  if (!electionId || electionId.length > 128) return null;
   const cipher = createCipheriv("aes-256-gcm", keys.encryption, iv);
+  cipher.setAAD(Buffer.from(electionId, "utf8"));
   const plaintext = Buffer.from(JSON.stringify(payload), "utf8");
   const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
   const tag = cipher.getAuthTag();
   const encryptedPayload = ["v1", iv.toString("base64url"), tag.toString("base64url"), ciphertext.toString("base64url")].join(".");
-  const integrityDigest = createHmac("sha256", keys.integrity).update(encryptedPayload).digest("hex");
+  const integrityDigest = createHmac("sha256", keys.integrity).update(electionId).update(".").update(encryptedPayload).digest("hex");
   return { encryptedPayload, integrityDigest };
 }
 
-export function decryptBallot(encryptedPayload: string, integrityDigest: string): unknown | null {
+export function decryptBallot(electionId: string, encryptedPayload: string, integrityDigest: string): unknown | null {
   try {
     const keys = ballotKeys();
     if (!keys || !/^[a-fA-F0-9]{64}$/.test(integrityDigest)) return null;
-    const expectedDigest = createHmac("sha256", keys.integrity).update(encryptedPayload).digest();
+    if (!electionId || electionId.length > 128) return null;
+    const expectedDigest = createHmac("sha256", keys.integrity).update(electionId).update(".").update(encryptedPayload).digest();
     const suppliedDigest = Buffer.from(integrityDigest, "hex");
     if (!timingSafeEqual(expectedDigest, suppliedDigest)) return null;
 
@@ -75,6 +78,7 @@ export function decryptBallot(encryptedPayload: string, integrityDigest: string)
     if (iv.length !== 12 || tag.length !== 16 || ciphertext.length === 0) return null;
 
     const decipher = createDecipheriv("aes-256-gcm", keys.encryption, iv);
+    decipher.setAAD(Buffer.from(electionId, "utf8"));
     decipher.setAuthTag(tag);
     const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
     return JSON.parse(plaintext) as unknown;
@@ -202,7 +206,7 @@ router.post(
       return;
     }
 
-    const encrypted = encryptBallot({ version: 1, selections });
+    const encrypted = encryptBallot({ version: 1, selections }, electionId);
     if (!encrypted) {
       res.status(503).json({ error: "Ballot encryption is not configured. Contact the election administrator." });
       return;
