@@ -371,6 +371,16 @@ export default function App() {
   };
 
 
+  const handleCopyMfaRecoveryCodes = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is unavailable.');
+      await navigator.clipboard.writeText(mfaRecoveryCodes.join('\n'));
+      setMfaMessage('Recovery codes copied. Store them in a safe place.');
+    } catch {
+      setMfaError('Copy was unavailable. Select and copy the codes manually.');
+    }
+  };
+
   const handleStartMfaSetup = async () => {
     setMfaError('');
     setMfaMessage('');
@@ -1637,7 +1647,7 @@ export default function App() {
                     <h3 className="text-sm font-extrabold text-amber-900">Save your recovery codes now</h3>
                     <p className="text-xs text-amber-800">Each code works once. SmartVote stores only hashes and cannot show these codes again.</p>
                     <textarea readOnly rows={5} value={mfaRecoveryCodes.join('\n')} className="w-full rounded-lg border border-amber-200 bg-white p-3 font-mono text-sm text-slate-900" />
-                    <button type="button" onClick={() => navigator.clipboard.writeText(mfaRecoveryCodes.join('\n')).then(() => setMfaMessage('Recovery codes copied. Store them in a safe place.')).catch(() => setMfaError('Copy was unavailable. Select and copy the codes manually.'))} className="text-xs font-bold text-amber-900 underline">Copy recovery codes</button>
+                    <button type="button" onClick={handleCopyMfaRecoveryCodes} className="text-xs font-bold text-amber-900 underline">Copy recovery codes</button>
                   </div>
                 )}
                 {mfaError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{mfaError}</p>}
