@@ -769,12 +769,22 @@ export default function App() {
   useEffect(() => {
     const currentUrl = new URL(window.location.href);
     const verificationToken = currentUrl.searchParams.get('verifyEmail');
-    if (!verificationToken) return;
+    const resetToken = currentUrl.searchParams.get('resetPassword');
+    if (!verificationToken && !resetToken) return;
 
     currentUrl.searchParams.delete('verifyEmail');
+    currentUrl.searchParams.delete('resetPassword');
     window.history.replaceState({}, document.title, currentUrl.pathname + currentUrl.search + currentUrl.hash);
-    setPendingEmailVerificationToken(verificationToken);
-    setActiveTab('org-login');
+
+    if (verificationToken) {
+      setPendingEmailVerificationToken(verificationToken);
+      setActiveTab('org-login');
+    }
+    if (resetToken) {
+      setPendingPasswordResetToken(resetToken);
+      setShowPasswordReset(true);
+      setActiveTab('org-login');
+    }
   }, []);
 
   useEffect(() => {
