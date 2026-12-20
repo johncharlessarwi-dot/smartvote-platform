@@ -67,3 +67,17 @@ export function buildVerificationEmail(to: string, token: string): Transactional
     text: `Welcome to SmartVote. Verify your organization owner email using this one-time link (expires in 24 hours): ${verificationUrl.toString()} If you did not request this account, ignore this message.`,
   };
 }
+
+
+export function buildPasswordResetEmail(to: string, token: string): TransactionalEmail {
+  const base = new URL(process.env.APP_URL!);
+  const resetUrl = new URL("/", base);
+  resetUrl.searchParams.set("resetPassword", token);
+
+  return {
+    to,
+    subject: "Reset your SmartVote password",
+    html: `<p>A password reset was requested for your SmartVote account.</p><p>Use the secure link below to choose a new password. The link expires in 30 minutes and can only be used once. All existing sessions will be revoked after a successful reset.</p><p><a href="${resetUrl.toString()}">Reset password</a></p><p>If you did not request this change, ignore this email. Your current password will remain unchanged.</p>`,
+    text: `A password reset was requested for your SmartVote account. Use this one-time link within 30 minutes: ${resetUrl.toString()} If you did not request this change, ignore this email.`,
+  };
+}
