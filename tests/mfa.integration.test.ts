@@ -126,6 +126,10 @@ test("privileged-account MFA challenges login, consumes recovery codes and enfor
     });
     assert.equal(allowedAdminAction.status, 204);
 
+    const enrolledCode = generateTotpCode(setupBody.secret);
+    const replayedEnrollmentCode = await login(enrolledCode);
+    assert.equal(replayedEnrollmentCode.status, 401);
+
     const missingCodeLogin = await login();
     assert.equal(missingCodeLogin.status, 401);
     assert.equal((await missingCodeLogin.json() as { code: string }).code, "MFA_REQUIRED");
@@ -133,7 +137,8 @@ test("privileged-account MFA challenges login, consumes recovery codes and enfor
     const invalidCodeLogin = await login("000000");
     assert.equal(invalidCodeLogin.status, 401);
 
-    const totpLogin = await login(generateTotpCode(setupBody.secret));
+    const freshTotpCode = generateTotpCode(setupBody.secret, Date.now() + 30_000);
+    const totpLogin = await login(freshTotpCode);
     assert.equal(totpLogin.status, 200);
 
     const recoveryCode = enabledBody.recoveryCodes[0]!;
@@ -143,10 +148,11 @@ test("privileged-account MFA challenges login, consumes recovery codes and enfor
     const reusedRecoveryCode = await login(recoveryCode);
     assert.equal(reusedRecoveryCode.status, 401);
 
+    const disableRecoveryCode = enabledBody.recoveryCodes[1]!;
     const disabled = await fetch(`${origin}/api/auth/mfa/disable`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: firstCookie, Origin: origin },
-      body: JSON.stringify({ code: generateTotpCode(setupBody.secret) }),
+      body: JSON.stringify({ code: disableRecoveryCode }),
     });
     assert.equal(disabled.status, 200);
 
