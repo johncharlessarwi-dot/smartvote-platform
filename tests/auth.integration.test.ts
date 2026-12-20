@@ -7,6 +7,7 @@ import { authRouter } from "../src/server/auth";
 import { electionRouter } from "../src/server/elections";
 import { voterCandidateRouter } from "../src/server/voters-candidates";
 import { invitationRouter } from "../src/server/invitations";
+import { organizationRouter } from "../src/server/organization";
 import { prisma } from "../src/server/db";
 import { hashPassword } from "../src/server/password";
 
@@ -99,6 +100,7 @@ test("database-backed login is tenant-scoped, rejects cross-tenant access and re
     app.use("/api", electionRouter);
     app.use("/api", voterCandidateRouter);
     app.use("/api", invitationRouter);
+    app.use("/api", organizationRouter);
     server = app.listen(0);
     await new Promise<void>((resolve, reject) => {
       server!.once("listening", resolve);
@@ -149,6 +151,41 @@ test("database-backed login is tenant-scoped, rejects cross-tenant access and re
     assert.equal(me.status, 200);
     const meBody = await me.json() as { memberships: Array<{ organization: { slug: string } }> };
     assert.deepEqual(meBody.memberships.map((membership) => membership.organization.slug), [slug]);
+
+    const organizationProfile = await fetch(`${baseUrl}/api/tenant/organization`, {
+      headers: { Cookie: cookie },
+    });
+    assert.equal(organizationProfile.status, 200);
+    const profileBody = await organizationProfile.json() as {
+      organization: { id: string; name: string; contactEmail: string; slug: string };
+    };
+    assert.equal(profileBody.organization.id, organizationId);
+    assert.equal(profileBody.organization.slug, slug);
+    assert.equal(profileBody.organization.name, `Test Organization ${suffix}`);
+
+    const updateOrganizationProfile = await fetch(`${baseUrl}/api/tenant/organization`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Cookie: cookie, Origin: origin },
+      body: JSON.stringify({
+        name: `Updated Organization ${suffix}`,
+        contactEmail: `contact-${suffix}@example.test`,
+        logoUrl: "https://cdn.example.test/smartvote-logo.png",
+      }),
+    });
+    assert.equal(updateOrganizationProfile.status, 200);
+    const updatedProfileBody = await updateOrganizationProfile.json() as {
+      organization: { name: string; contactEmail: string; logoUrl: string };
+    };
+    assert.equal(updatedProfileBody.organization.name, `Updated Organization ${suffix}`);
+    assert.equal(updatedProfileBody.organization.contactEmail, `contact-${suffix}@example.test`);
+    assert.equal(updatedProfileBody.organization.logoUrl, "https://cdn.example.test/smartvote-logo.png");
+
+    const rejectInsecureLogo = await fetch(`${baseUrl}/api/tenant/organization`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Cookie: cookie, Origin: origin },
+      body: JSON.stringify({ logoUrl: "http://cdn.example.test/logo.png" }),
+    });
+    assert.equal(rejectInsecureLogo.status, 400);
 
     const impossibleDateElection = await fetch(`${baseUrl}/api/tenant/elections`, {
       method: "POST",
@@ -394,6 +431,13 @@ test("database-backed login is tenant-scoped, rejects cross-tenant access and re
     const voterSetCookie = voterLogin.headers.get("set-cookie");
     assert.ok(voterSetCookie);
     const voterCookie = voterSetCookie.split(";")[0];
+
+    const voterCannotChangeOrganizationProfile = await fetch(`${baseUrl}/api/tenant/organization`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Cookie: voterCookie, Origin: origin },
+      body: JSON.stringify({ name: "Unauthorized Organization Rename" }),
+    });
+    assert.equal(voterCannotChangeOrganizationProfile.status, 403);
 
     const voterImport = await fetch(`${baseUrl}/api/tenant/elections/${electionId}/voters/import`, {
       method: "POST",
