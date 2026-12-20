@@ -67,6 +67,21 @@ This is the identity and tenant foundation, not the completed SaaS product.
 - The schema deliberately separates voter participation from ballot contents. This separation alone does **not** prove ballot anonymity: timestamps, operational logs, encryption-key custody, administrator access and correlation risks still require a formal threat model and independent cryptographic review.
 - Ballot casting, live results and real elections remain disabled. Do not load real voter registers or run a real election with this release.
 
+## Election lifecycle and ballot submission
+
+- `POST /api/tenant/elections/:electionId/launch`: OWNER/ADMIN/ELECTION_OFFICER only. Requires a valid voting window, at least one position, at least one approved candidate per position and at least one eligible voter. It moves the election to `SCHEDULED` or `ACTIVE`.
+- Scheduled elections move to `ACTIVE` when their start time is reached; active elections move to `COMPLETED` after their end time. The API synchronizes these states when election lists/details or ballot status are read.
+- `GET /api/tenant/elections/:electionId/ballot-status`: reports the authenticated member's eligibility and whether a ballot has been submitted.
+- `POST /api/tenant/elections/:electionId/ballots`: accepts one approved candidate per position, only for an active eligible voter/candidate membership and within the election time window. A unique database constraint prevents a second participation record for the same voter/election.
+- Ballot selections are encrypted with AES-256-GCM. An independent HMAC key protects the encrypted payload integrity. The ballot table has no voter foreign key; voter participation and the encrypted ballot are stored separately. The API returns a random receipt once and stores only its hash.
+
+### Ballot key configuration and privacy limitations
+
+- Set `BALLOT_ENCRYPTION_KEY` and `BALLOT_INTEGRITY_KEY` to two independently generated 32-byte hexadecimal keys (64 hex characters each). Example: run `openssl rand -hex 32` twice in a trusted terminal. Keep both stable and backed up in a secret manager.
+- The keys must be different. Do not commit real key values or put them in frontend code.
+- The current design separates the voter participation record from the encrypted ballot payload, but both are stored in the same database and their timestamps may be correlated. It is **not** a cryptographically unlinkable or independently audited secret-ballot protocol.
+- Do not use this implementation for legally binding, high-stakes or public elections until independent election-security experts review the threat model, ballot secrecy, key custody, tallying, verifiability, coercion resistance, operational controls and recovery procedures. Results/tally publication is a separate not-yet-completed module.
+
 ## Before production use
 
 Complete independent security review, TLS and trusted proxy configuration, secret management, database backup/restore drills, monitoring, MFA for privileged users, tenant-isolation integration tests, and a documented incident response plan.
