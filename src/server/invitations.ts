@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { Router, type Request, type Response } from "express";
 import { prisma } from "./db";
 import { hashPassword, validatePasswordPolicy } from "./password";
+import { buildInvitationEmail, emailDeliveryConfigured, sendTransactionalEmail } from "./mailer";
 import {
   requireSession,
   requireTenantRole,
@@ -224,6 +225,11 @@ router.post(
 
     const email = body.email.trim().toLowerCase();
     const role = body.role as typeof inviteRoles[number];
+    const deliveryConfigured = emailDeliveryConfigured();
+    if (!deliveryConfigured && process.env.NODE_ENV !== "development") {
+      res.status(503).json({ error: "Invitation email is unavailable until Resend, EMAIL_FROM and an HTTPS APP_URL are configured." });
+      return;
+    }
     const token = randomBytes(32).toString("base64url");
     const tokenHash = sha256(token);
     const expiresAt = new Date(Date.now() + INVITATION_TTL_MS);
@@ -271,7 +277,13 @@ router.post(
             expiresAt,
             invitedById: userId(req),
           },
-          select: { id: true, email: true, role: true, expiresAt: true },
+          select: {
+            id: true,
+            email: true,
+            role: true,
+            expiresAt: true,
+            organization: { select: { name: true } },
+          },
         });
         await transaction.auditLog.create({
           data: {
@@ -283,14 +295,46 @@ router.post(
             metadata: { email: created.email, role: created.role },
           },
         });
-        return created;
+        return { invitation: created, organizationName: created.organization.name };
       });
 
+      if (deliveryConfigured) {
+        try {
+          await sendTransactionalEmail(buildInvitationEmail(email, token, invitation.organizationName, role));
+        } catch {
+          await prisma.$transaction(async (transaction) => {
+            await transaction.invitation.updateMany({
+              where: { id: invitation.invitation.id, status: "PENDING" },
+              data: { status: "REVOKED", revokedAt: new Date() },
+            });
+            await transaction.auditLog.create({
+              data: {
+                organizationId: organizationId(req),
+                userId: userId(req),
+                action: "INVITATION_DELIVERY_FAILED",
+                targetType: "Invitation",
+                targetId: invitation.invitation.id,
+                metadata: { email, role },
+              },
+            });
+          }).catch(() => undefined);
+          res.status(503).json({ error: "Invitation email could not be delivered. The pending invitation was revoked; please retry." });
+          return;
+        }
+
+        res.status(201).json({
+          invitation: invitation.invitation,
+          delivery: "EMAIL_SENT",
+          message: "Invitation email sent. The secure acceptance link expires in 72 hours and can only be used once.",
+        });
+        return;
+      }
+
       res.status(201).json({
-        invitation,
+        invitation: invitation.invitation,
         token,
         delivery: "MANUAL_SECURE_SHARE",
-        message: "Copy this one-time token and share it with the invitee through a secure channel. It will not be shown again.",
+        message: "Email is not configured in development. Copy this one-time token and share it through a secure channel; it will not be shown again.",
       });
     } catch (error) {
       if (error instanceof InvitationError) {
