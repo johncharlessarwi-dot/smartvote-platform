@@ -20,11 +20,15 @@ function bodyRecord(body: unknown): Record<string, unknown> | null {
   return body as Record<string, unknown>;
 }
 
-function electionId(req: Request): string {
-  const value = req.params.electionId;
+function routeParam(req: Request, key: string): string {
+  const value = req.params[key];
   if (typeof value === "string") return value;
   if (Array.isArray(value)) return value[0] ?? "";
   return "";
+}
+
+function electionId(req: Request): string {
+  return routeParam(req, "electionId");
 }
 
 function organizationId(req: Request): string {
@@ -178,7 +182,7 @@ router.patch(
       }
 
       const existing = await prisma.voterEligibility.findUnique({
-        where: { electionId_userId: { electionId: election.id, userId: req.params.voterId } },
+        where: { electionId_userId: { electionId: election.id, userId: routeParam(req, "voterId") } },
         select: { id: true },
       });
       if (!existing) {
@@ -253,7 +257,7 @@ router.post(
       }
 
       const position = await prisma.position.findFirst({
-        where: { id: req.params.positionId, electionId: election.id },
+        where: { id: routeParam(req, "positionId"), electionId: election.id },
         select: { id: true },
       });
       if (!position) {
@@ -358,7 +362,7 @@ router.patch(
 
       const candidate = await prisma.candidate.findFirst({
         where: {
-          id: req.params.candidateId,
+          id: routeParam(req, "candidateId"),
           position: { is: { electionId: election.id } },
         },
         select: { id: true },
