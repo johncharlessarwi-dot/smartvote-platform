@@ -77,24 +77,24 @@ router.post("/auth/password-reset/request", requireTrustedOrigin, async (req: Re
       });
 
       if (user) {
-      const token = randomBytes(32).toString("base64url");
-      await prisma.$transaction(async (transaction) => {
-        await transaction.passwordResetToken.deleteMany({ where: { userId: user.id } });
-        await transaction.passwordResetToken.create({
-          data: {
-            userId: user.id,
-            tokenHash: sha256(token),
-            expiresAt: new Date(Date.now() + RESET_TTL_MS),
-          },
+        const token = randomBytes(32).toString("base64url");
+        await prisma.$transaction(async (transaction) => {
+          await transaction.passwordResetToken.deleteMany({ where: { userId: user.id } });
+          await transaction.passwordResetToken.create({
+            data: {
+              userId: user.id,
+              tokenHash: sha256(token),
+              expiresAt: new Date(Date.now() + RESET_TTL_MS),
+            },
+          });
         });
-      });
 
-      try {
-        await sendTransactionalEmail(buildPasswordResetEmail(user.email, token));
-      } catch {
-        console.error("SmartVote password reset email delivery failed.");
+        try {
+          await sendTransactionalEmail(buildPasswordResetEmail(user.email, token));
+        } catch {
+          console.error("SmartVote password reset email delivery failed.");
+        }
       }
-    }
     }
 
     res.status(202).json({
