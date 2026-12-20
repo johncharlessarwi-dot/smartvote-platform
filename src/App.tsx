@@ -61,6 +61,18 @@ export default function App() {
   const [orgLoginOrganizationSlug, setOrgLoginOrganizationSlug] = useState('');
   const [orgLoginError, setOrgLoginError] = useState('');
   const [orgLoginBusy, setOrgLoginBusy] = useState(false);
+  const [showOrgSignup, setShowOrgSignup] = useState(false);
+  const [orgSignupName, setOrgSignupName] = useState('');
+  const [orgSignupSlug, setOrgSignupSlug] = useState('');
+  const [orgSignupType, setOrgSignupType] = useState('UNIVERSITY');
+  const [orgSignupOwnerName, setOrgSignupOwnerName] = useState('');
+  const [orgSignupEmail, setOrgSignupEmail] = useState('');
+  const [orgSignupPassword, setOrgSignupPassword] = useState('');
+  const [orgSignupConfirmPassword, setOrgSignupConfirmPassword] = useState('');
+  const [orgSignupBusy, setOrgSignupBusy] = useState(false);
+  const [orgSignupError, setOrgSignupError] = useState('');
+  const [orgSignupMessage, setOrgSignupMessage] = useState('');
+  const [emailVerificationNotice, setEmailVerificationNotice] = useState('');
   const [tenantElections, setTenantElections] = useState<any[]>([]);
   const [tenantElectionsLoading, setTenantElectionsLoading] = useState(false);
   const [tenantElectionsError, setTenantElectionsError] = useState('');
@@ -142,6 +154,60 @@ export default function App() {
       setOrgLoginError(error instanceof Error ? error.message : 'Sign-in failed. Please try again.');
     } finally {
       setOrgLoginBusy(false);
+    }
+  };
+
+
+  const handleOrganizationSignup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setOrgSignupError('');
+    setOrgSignupMessage('');
+    if (orgSignupPassword !== orgSignupConfirmPassword) {
+      setOrgSignupError('Passwords do not match.');
+      return;
+    }
+    setOrgSignupBusy(true);
+    try {
+      const response = await fetch('/api/organizations/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          organizationName: orgSignupName,
+          organizationSlug: orgSignupSlug,
+          organizationType: orgSignupType,
+          fullName: orgSignupOwnerName,
+          email: orgSignupEmail,
+          password: orgSignupPassword
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Organization registration could not be completed.');
+      setOrgSignupMessage(result.message || 'Organization created. Check your email to verify the owner account.');
+      setOrgLoginEmail(orgSignupEmail);
+      setOrgLoginOrganizationSlug(orgSignupSlug);
+      setOrgSignupPassword('');
+      setOrgSignupConfirmPassword('');
+    } catch (error) {
+      setOrgSignupError(error instanceof Error ? error.message : 'Organization registration failed.');
+    } finally {
+      setOrgSignupBusy(false);
+    }
+  };
+
+  const handleResendOwnerVerification = async () => {
+    setOrgSignupError('');
+    setOrgSignupMessage('');
+    try {
+      const response = await fetch('/api/auth/verification/resend', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: orgSignupEmail, organizationSlug: orgSignupSlug })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Verification email could not be requested.');
+      setOrgSignupMessage(result.message || 'If the owner account is still unverified, a new email will be sent.');
+    } catch (error) {
+      setOrgSignupError(error instanceof Error ? error.message : 'Verification email could not be requested.');
     }
   };
 
@@ -2980,7 +3046,7 @@ export default function App() {
                   </span>
                 </div>
                 <h2 className="text-2xl md:text-3xl font-extrabold">{orgAuthUser.orgName} — Private Dashboard</h2>
-                <p className="text-xs text-slate-300 font-mono">Logged in as: {orgAuthUser.email} | Session JWT Active</p>
+                <p className="text-xs text-slate-300 font-mono">Logged in as: {orgAuthUser.email} | Server-managed session active</p>
               </div>
 
               <div className="flex items-center space-x-3">
