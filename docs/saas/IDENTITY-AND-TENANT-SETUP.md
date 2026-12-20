@@ -39,6 +39,10 @@ The bootstrap command refuses to run if the database already contains an organiz
 - `POST /api/auth/verification/resend`: requests a new verification link. The response does not disclose whether an account exists.
 - `POST /api/auth/password-reset/request`: sends a one-time reset link to a verified account, with the same generic response for known and unknown emails.
 - `POST /api/auth/password-reset/confirm`: consumes a 30-minute token, updates the password and revokes every active session for that account.
+- `GET /api/auth/mfa/status`: returns the current account's MFA state and whether the server is configured for MFA.
+- `POST /api/auth/mfa/setup`: OWNER/ADMIN only; creates an encrypted TOTP secret and returns a one-time provisioning secret/URI.
+- `POST /api/auth/mfa/enable`: verifies a six-digit TOTP code, enables MFA, revokes other sessions and returns ten one-time recovery codes.
+- `POST /api/auth/mfa/disable`: OWNER/ADMIN only; requires a valid TOTP or unused recovery code.
 - Email delivery requires `APP_URL`, `RESEND_API_KEY` and `EMAIL_FROM`. No email API key is committed to the repository. Configure a verified sender domain in the deployment secret manager.
 
 ## Authentication API
@@ -60,12 +64,20 @@ State-changing authentication requests require a same-origin `Origin` header. Se
 
 This is the identity and tenant foundation, not the completed SaaS product.
 
-- Organization self-service registration, one-time email verification and invitations are implemented. Password reset is implemented with one-time tokens and global session revocation; MFA is not yet implemented. The bootstrap owner is marked verified because the operator provisions that identity out of band.
+- Organization self-service registration, one-time email verification and invitations are implemented. Password reset and optional TOTP MFA are implemented. MFA uses encrypted secrets, one-time recovery codes and login challenges. Set `REQUIRE_ADMIN_MFA=true` only after owners/admins have enrolled; otherwise MFA remains optional. The bootstrap owner is marked verified because the operator provisions that identity out of band.
 - Tenant-scoped member management, invitations and basic organization profile settings are implemented. Logo upload/storage, clubs, advanced audit reporting and subscription billing are not complete. Draft election/position management, voter eligibility import for existing VOTER members, candidate applications and candidate review are implemented. Election scheduling/activation is not.
 - Legacy demo APIs outside identity, tenant context and draft election/position management return `503 MODULE_NOT_READY` outside explicit development mode. Do not remove the production allowlist guard until each module has server-side authorization and integration tests.
 - The browser tenant landing page shows only verified account/organization context. It does not represent live election data.
 - The schema deliberately separates voter participation from ballot contents. This separation alone does **not** prove ballot anonymity: timestamps, operational logs, encryption-key custody, administrator access and correlation risks still require a formal threat model and independent cryptographic review.
 - Ballot casting, live results and real elections remain disabled. Do not load real voter registers or run a real election with this release.
+
+## Multi-factor authentication operations
+
+- Set `MFA_ENCRYPTION_KEY` to a securely generated 32-byte hexadecimal key (64 hex characters). Keep it stable and backed up in a secret manager; changing it without re-encrypting stored TOTP secrets prevents authenticator login.
+- TOTP uses SHA-1, six digits and a 30-second time step with a small clock-drift window, compatible with standard authenticator apps.
+- Recovery codes contain 80 bits of random entropy, are stored only as hashes and each can be used once. They are displayed only when MFA is enabled; users must store them securely. TOTP time steps are atomically consumed and cannot be replayed.
+- MFA is optional by default. After all privileged users have enrolled, set `REQUIRE_ADMIN_MFA=true` to block OWNER/ADMIN actions for accounts without MFA. Such users can still sign in to complete enrollment.
+- The server returns the setup secret once. If a user loses both their authenticator and all recovery codes, account recovery requires a controlled operator procedure.
 
 ## Election lifecycle and ballot submission
 
