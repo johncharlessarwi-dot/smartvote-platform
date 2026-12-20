@@ -1,13 +1,24 @@
+import "dotenv/config";
 import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import { parseAiChatInput } from "./src/ai-input";
+import { authRouter } from "./src/server/auth";
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
+app.disable("x-powered-by");
 
 app.use(express.json({ limit: '32kb', strict: true }));
+
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  next();
+});
 
 // Initialize Google Gen AI if key exists
 let aiClient: GoogleGenAI | null = null;
@@ -24,8 +35,10 @@ function getAIClient() {
 // Architecture metadata & documentation payload
 const architectureData = {
   projectName: "SmartVote AI Election Management System",
-  version: "1.0.0-enterprise",
-  architectureType: "Cloud-Native Microservices & Multi-Tenant SaaS",
+  version: "0.2.0-prototype",
+  architectureType: "Modular monolith with an incremental multi-tenant SaaS foundation",
+  implementationStatus: "IDENTITY_FOUNDATION_IN_PROGRESS",
+  architectureNote: "The service catalog is target-state documentation. The running backend is one Express process; only the database-backed identity and tenant-context routes are currently production-allowlisted.",
   services: [
     {
       id: "auth-service",
@@ -84,234 +97,35 @@ const architectureData = {
       responsibilities: ["Election FAQ & rules guidance", "Manifesto summarization for voters", "Multilingual voter assistance", "Automated anomaly & fraud detection alerts"]
     }
   ],
-  prismaSchema: `
-datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
-}
-
-generator client {
-  provider = "prisma-client-js"
-}
-
-enum Role {
-  SUPER_ADMIN
-  ORGANIZATION_ADMIN
-  STUDENT
-  CANDIDATE
-}
-
-enum OrgStatus {
-  ACTIVE
-  SUSPENDED
-  PENDING
-}
-
-enum ElectionStatus {
-  DRAFT
-  PENDING
-  ACTIVE
-  COMPLETED
-}
-
-enum ApprovalStatus {
-  PENDING
-  APPROVED
-  REJECTED
-}
-
-enum SubPlan {
-  BASIC
-  PREMIUM
-  ENTERPRISE
-}
-
-model Organization {
-  id            String         @id @default(uuid())
-  name          String         @unique
-  logo          String?
-  description   String?
-  primaryColor  String         @default("#2563eb")
-  contactEmail  String
-  status        OrgStatus      @default(ACTIVE)
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-
-  users         User[]
-  clubs         Club[]
-  subscriptions Subscription[]
-
-  @@index([status])
-}
-
-model User {
-  id             String        @id @default(uuid())
-  fullName       String
-  email          String        @unique
-  password       String
-  phone          String?
-  role           Role          @default(STUDENT)
-  organizationId String
-  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-
-  candidates     Candidate[]
-  voters         Voter[]
-  votes          Vote[]
-  auditLogs      AuditLog[]
-
-  @@index([organizationId])
-  @@index([email])
-}
-
-model Club {
-  id             String       @id @default(uuid())
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  name           String
-  description    String?
-  logo           String?
-  status         OrgStatus    @default(ACTIVE)
-  createdAt      DateTime     @default(now())
-
-  elections      Election[]
-
-  @@index([organizationId])
-}
-
-model Election {
-  id          String         @id @default(uuid())
-  clubId      String
-  club        Club           @relation(fields: [clubId], references: [id], onDelete: Cascade)
-  title       String
-  description String?
-  startDate   DateTime
-  endDate     DateTime
-  status      ElectionStatus @default(DRAFT)
-  createdBy   String
-  createdAt   DateTime       @default(now())
-
-  positions   Position[]
-  voters      Voter[]
-  votes       Vote[]
-  results     Result[]
-
-  @@index([clubId])
-  @@index([status])
-  @@index([startDate, endDate])
-}
-
-model Position {
-  id          String      @id @default(uuid())
-  electionId  String
-  election    Election    @relation(fields: [electionId], references: [id], onDelete: Cascade)
-  name        String
-  description String?
-
-  candidates  Candidate[]
-  votes       Vote[]
-
-  @@index([electionId])
-}
-
-model Candidate {
-  id                  String         @id @default(uuid())
-  userId              String
-  user                User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  positionId          String
-  position            Position       @relation(fields: [positionId], references: [id], onDelete: Cascade)
-  profileImage        String?
-  course              String?
-  year                Int?
-  department          String?
-  manifesto           String?
-  campaignInformation String?
-  approvalStatus      ApprovalStatus @default(PENDING)
-  createdAt           DateTime       @default(now())
-
-  votes               Vote[]
-  results             Result[]
-
-  @@index([positionId])
-  @@index([userId])
-  @@index([approvalStatus])
-}
-
-model Voter {
-  id         String    @id @default(uuid())
-  userId     String
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  electionId String
-  election   Election  @relation(fields: [electionId], references: [id], onDelete: Cascade)
-  hasVoted   Boolean   @default(false)
-  votedAt    DateTime?
-
-  @@unique([userId, electionId])
-  @@index([electionId])
-}
-
-model Vote {
-  id            String    @id @default(uuid())
-  electionId    String
-  election      Election  @relation(fields: [electionId], references: [id], onDelete: Cascade)
-  positionId    String
-  position      Position  @relation(fields: [positionId], references: [id], onDelete: Cascade)
-  candidateId   String
-  candidate     Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
-  voterId       String
-  voter         User      @relation(fields: [voterId], references: [id], onDelete: Cascade)
-  encryptedVote String
-  createdAt     DateTime  @default(now())
-
-  @@unique([electionId, voterId, positionId])
-  @@index([electionId])
-  @@index([candidateId])
-}
-
-model Result {
-  id          String    @id @default(uuid())
-  electionId  String
-  election    Election  @relation(fields: [electionId], references: [id], onDelete: Cascade)
-  candidateId String
-  candidate   Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
-  totalVotes  Int       @default(0)
-  percentage  Float     @default(0.0)
-  updatedAt   DateTime  @updatedAt
-
-  @@unique([electionId, candidateId])
-  @@index([electionId])
-}
-
-model AuditLog {
-  id          String   @id @default(uuid())
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  action      String
-  description String
-  ipAddress   String?
-  createdAt   DateTime @default(now())
-
-  @@index([userId])
-  @@index([createdAt])
-}
-
-model Subscription {
-  id             String    @id @default(uuid())
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  plan           SubPlan   @default(BASIC)
-  startDate      DateTime  @default(now())
-  endDate        DateTime
-  status         OrgStatus @default(ACTIVE)
-
-  @@index([organizationId])
-}
-`
+  prismaSchema: "prisma/schema.prisma (source of truth)",
 };
 
 app.get("/api/architecture", (req, res) => {
   res.json(architectureData);
+});
+
+// Real identity/session endpoints are mounted before legacy prototype routes.
+app.use("/api", authRouter);
+
+// Legacy mock APIs are intentionally unavailable in production. Only endpoints
+// backed by the database-backed identity foundation are exposed until each
+// remaining SaaS module has a persistent, tenant-scoped implementation.
+const productionApiAllowlist = new Set([
+  "/architecture",
+  "/auth/login",
+  "/auth/logout",
+  "/auth/me",
+  "/tenant/context",
+]);
+app.use("/api", (req, res, next) => {
+  if (process.env.NODE_ENV !== "development" && !productionApiAllowlist.has(req.path)) {
+    res.status(503).json({
+      error: "This API module is not production-enabled yet.",
+      code: "MODULE_NOT_READY",
+    });
+    return;
+  }
+  next();
 });
 
 // In-memory mock database state for interactive API testing

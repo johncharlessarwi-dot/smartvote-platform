@@ -12,12 +12,34 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://smartvote:smartvote@localhost:5432/smartvote?schema=public
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: smartvote
+          POSTGRES_PASSWORD: smartvote
+          POSTGRES_DB: smartvote
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U smartvote -d smartvote"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - run: npm install --no-audit --no-fund
+      - name: Validate PostgreSQL schema
+        run: npx prisma validate
+      - name: Generate Prisma Client
+        run: npx prisma generate
+      - name: Apply migrations to CI PostgreSQL
+        run: npx prisma migrate deploy
       - run: npm run lint
       - run: npm test
       - run: npm run build
