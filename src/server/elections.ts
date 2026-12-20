@@ -53,8 +53,30 @@ function userId(req: Request): string {
   return (req as AuthenticatedRequest).authContext!.userId;
 }
 
+async function synchronizeElectionStatuses(organizationId: string): Promise<void> {
+  const now = new Date();
+  await prisma.election.updateMany({
+    where: { organizationId, status: "SCHEDULED", endsAt: { lte: now } },
+    data: { status: "COMPLETED" },
+  });
+  await prisma.election.updateMany({
+    where: {
+      organizationId,
+      status: "SCHEDULED",
+      startsAt: { lte: now },
+      endsAt: { gt: now },
+    },
+    data: { status: "ACTIVE" },
+  });
+  await prisma.election.updateMany({
+    where: { organizationId, status: "ACTIVE", endsAt: { lte: now } },
+    data: { status: "COMPLETED" },
+  });
+}
+
 router.get("/tenant/elections", requireSession, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    await synchronizeElectionStatuses(organizationId(req));
     const elections = await prisma.election.findMany({
       where: { organizationId: organizationId(req) },
       orderBy: { createdAt: "desc" },
@@ -158,6 +180,7 @@ router.post(
 
 router.get("/tenant/elections/:electionId", requireSession, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    await synchronizeElectionStatuses(organizationId(req));
     const election = await prisma.election.findFirst({
       where: { id: requestedElectionId(req), organizationId: organizationId(req) },
       select: {
@@ -298,6 +321,88 @@ router.patch(
       res.json({ election });
     } catch {
       res.status(503).json({ error: "Election could not be updated. Please retry." });
+    }
+  },
+);
+
+
+router.post(
+  "/tenant/elections/:electionId/launch",
+  requireTrustedOrigin,
+  requireSession,
+  requireTenantRole(...electionManagers),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const electionId = requestedElectionId(req);
+    try {
+      const result = await prisma.$transaction(async (transaction) => {
+        const election = await transaction.election.findFirst({
+          where: { id: electionId, organizationId: organizationId(req) },
+          select: { id: true, title: true, status: true, startsAt: true, endsAt: true },
+        });
+        if (!election) return { error: "NOT_FOUND" as const };
+        if (election.status !== "DRAFT") return { error: "NOT_DRAFT" as const };
+        const now = new Date();
+        if (!election.startsAt || !election.endsAt || election.endsAt <= now || election.startsAt >= election.endsAt) {
+          return { error: "INVALID_WINDOW" as const };
+        }
+
+        const positions = await transaction.position.findMany({
+          where: { electionId: election.id },
+          select: {
+            id: true,
+            candidates: {
+              where: { status: "APPROVED" },
+              select: { id: true },
+              take: 1,
+            },
+          },
+        });
+        if (positions.length === 0 || positions.some((position) => position.candidates.length === 0)) {
+          return { error: "POSITIONS_INCOMPLETE" as const };
+        }
+        const eligibleVoterCount = await transaction.voterEligibility.count({
+          where: { electionId: election.id, status: "ELIGIBLE" },
+        });
+        if (eligibleVoterCount === 0) return { error: "NO_ELIGIBLE_VOTERS" as const };
+
+        const status = election.startsAt > now ? "SCHEDULED" : "ACTIVE";
+        const updated = await transaction.election.update({
+          where: { id: election.id },
+          data: { status },
+          select: { id: true, title: true, status: true, startsAt: true, endsAt: true },
+        });
+        await transaction.auditLog.create({
+          data: {
+            organizationId: organizationId(req),
+            userId: userId(req),
+            action: "ELECTION_LAUNCHED",
+            targetType: "Election",
+            targetId: election.id,
+            metadata: {
+              status,
+              positionCount: positions.length,
+              eligibleVoterCount,
+            },
+          },
+        });
+        return { election: updated };
+      });
+
+      if ("error" in result) {
+        const responses: Record<string, [number, string]> = {
+          NOT_FOUND: [404, "Election not found in the active organization."],
+          NOT_DRAFT: [409, "Only a draft election can be launched."],
+          INVALID_WINDOW: [409, "Set a future election end time and a valid start time before launching."],
+          POSITIONS_INCOMPLETE: [409, "Every election must have at least one position and each position must have an approved candidate."],
+          NO_ELIGIBLE_VOTERS: [409, "Import at least one eligible voter before launching the election."],
+        };
+        const response = responses[result.error];
+        res.status(response[0]).json({ error: response[1] });
+        return;
+      }
+      res.status(200).json({ election: result.election });
+    } catch {
+      res.status(503).json({ error: "Election could not be launched. Please retry." });
     }
   },
 );
