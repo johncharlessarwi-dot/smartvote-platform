@@ -115,6 +115,16 @@ export default function App() {
   const [tenantOrganizationSaving, setTenantOrganizationSaving] = useState(false);
   const [tenantOrganizationError, setTenantOrganizationError] = useState('');
   const [tenantOrganizationMessage, setTenantOrganizationMessage] = useState('');
+  const [mfaStatus, setMfaStatus] = useState<{ enabled: boolean; requiredForAdminActions: boolean; setupAvailable: boolean } | null>(null);
+  const [mfaLoading, setMfaLoading] = useState(false);
+  const [mfaBusy, setMfaBusy] = useState(false);
+  const [mfaSecret, setMfaSecret] = useState('');
+  const [mfaOtpauthUri, setMfaOtpauthUri] = useState('');
+  const [mfaSetupCode, setMfaSetupCode] = useState('');
+  const [mfaDisableCode, setMfaDisableCode] = useState('');
+  const [mfaRecoveryCodes, setMfaRecoveryCodes] = useState<string[]>([]);
+  const [mfaError, setMfaError] = useState('');
+  const [mfaMessage, setMfaMessage] = useState('');
   const [tenantInvitationEmail, setTenantInvitationEmail] = useState('');
   const [tenantInvitationRole, setTenantInvitationRole] = useState('VOTER');
   const [tenantInvitationToken, setTenantInvitationToken] = useState('');
@@ -357,6 +367,83 @@ export default function App() {
       setTenantOrganizationError(error instanceof Error ? error.message : 'Organization profile could not be saved.');
     } finally {
       setTenantOrganizationSaving(false);
+    }
+  };
+
+
+  const handleStartMfaSetup = async () => {
+    setMfaError('');
+    setMfaMessage('');
+    setMfaBusy(true);
+    try {
+      const response = await fetch('/api/auth/mfa/setup', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'MFA setup could not be started.');
+      setMfaSecret(result.secret);
+      setMfaOtpauthUri(result.otpauthUri);
+      setMfaSetupCode('');
+      setMfaRecoveryCodes([]);
+      setMfaMessage('Add the secret to your authenticator app, then enter its current six-digit code.');
+    } catch (error) {
+      setMfaError(error instanceof Error ? error.message : 'MFA setup could not be started.');
+    } finally {
+      setMfaBusy(false);
+    }
+  };
+
+  const handleEnableMfa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMfaError('');
+    setMfaMessage('');
+    setMfaBusy(true);
+    try {
+      const response = await fetch('/api/auth/mfa/enable', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: mfaSetupCode })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'MFA could not be enabled.');
+      setMfaStatus((current) => current ? { ...current, enabled: true } : current);
+      setMfaRecoveryCodes(result.recoveryCodes || []);
+      setMfaSecret('');
+      setMfaOtpauthUri('');
+      setMfaSetupCode('');
+      setMfaMessage(result.message || 'MFA enabled. Save your recovery codes now.');
+    } catch (error) {
+      setMfaError(error instanceof Error ? error.message : 'MFA could not be enabled.');
+    } finally {
+      setMfaBusy(false);
+    }
+  };
+
+  const handleDisableMfa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMfaError('');
+    setMfaMessage('');
+    setMfaBusy(true);
+    try {
+      const response = await fetch('/api/auth/mfa/disable', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: mfaDisableCode })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'MFA could not be disabled.');
+      setMfaStatus((current) => current ? { ...current, enabled: false } : current);
+      setMfaRecoveryCodes([]);
+      setMfaDisableCode('');
+      setMfaMessage(result.message || 'MFA disabled.');
+    } catch (error) {
+      setMfaError(error instanceof Error ? error.message : 'MFA could not be disabled.');
+    } finally {
+      setMfaBusy(false);
     }
   };
 
