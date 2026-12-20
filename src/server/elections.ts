@@ -29,6 +29,13 @@ function validDescription(value: unknown): value is string | null {
   return value === null || (typeof value === "string" && value.length <= 2_000);
 }
 
+function requestedElectionId(req: Request): string {
+  const value = req.params.electionId;
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value[0] ?? "";
+  return "";
+}
+
 function organizationId(req: Request): string {
   return (req as AuthenticatedRequest).authContext!.activeOrganizationId;
 }
@@ -143,7 +150,7 @@ router.post(
 router.get("/tenant/elections/:electionId", requireSession, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const election = await prisma.election.findFirst({
-      where: { id: req.params.electionId, organizationId: organizationId(req) },
+      where: { id: requestedElectionId(req), organizationId: organizationId(req) },
       select: {
         id: true,
         title: true,
@@ -195,7 +202,7 @@ router.patch(
 
     try {
       const existing = await prisma.election.findFirst({
-        where: { id: req.params.electionId, organizationId: organizationId(req) },
+        where: { id: requestedElectionId(req), organizationId: organizationId(req) },
       });
       if (!existing) {
         res.status(404).json({ error: "Election not found in the active organization." });
@@ -289,7 +296,7 @@ router.patch(
 router.get("/tenant/elections/:electionId/positions", requireSession, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const election = await prisma.election.findFirst({
-      where: { id: req.params.electionId, organizationId: organizationId(req) },
+      where: { id: requestedElectionId(req), organizationId: organizationId(req) },
       select: { id: true },
     });
     if (!election) {
@@ -340,7 +347,7 @@ router.post(
 
     try {
       const election = await prisma.election.findFirst({
-        where: { id: req.params.electionId, organizationId: organizationId(req) },
+        where: { id: requestedElectionId(req), organizationId: organizationId(req) },
         select: { id: true, status: true },
       });
       if (!election) {
