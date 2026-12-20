@@ -77,6 +77,8 @@ test("organization self-service signup verifies owner email before login", {
     const registrationBody = await registration.json() as { organization: { id: string; slug: string } };
     organizationId = registrationBody.organization.id;
     assert.equal(registrationBody.organization.slug, slug);
+    const pendingOrganization = await prisma.organization.findUnique({ where: { id: organizationId }, select: { status: true } });
+    assert.equal(pendingOrganization?.status, "PENDING_VERIFICATION");
     const capturedMail = mailCapture.payload as Record<string, unknown> | undefined;
     assert.ok(capturedMail);
     assert.deepEqual(capturedMail.to, [email]);
@@ -107,6 +109,8 @@ test("organization self-service signup verifies owner email before login", {
     assert.ok(user);
     assert.ok(user.emailVerifiedAt);
     userId = user.id;
+    const activeOrganization = await prisma.organization.findUnique({ where: { id: organizationId }, select: { status: true } });
+    assert.equal(activeOrganization?.status, "ACTIVE");
 
     const ownerMembership = await prisma.membership.findFirst({
       where: { userId, organizationId, role: "OWNER", status: "ACTIVE" },
