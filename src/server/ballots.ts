@@ -123,6 +123,87 @@ async function synchronizeElectionStatus(electionId: string, organizationId: str
 }
 
 router.get(
+  "/tenant/elections/:electionId/ballot",
+  requireSession,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const context = auth(req);
+    const electionId = routeParam(req, "electionId");
+    try {
+      await synchronizeElectionStatus(electionId, context.activeOrganizationId);
+      const election = await prisma.election.findFirst({
+        where: { id: electionId, organizationId: context.activeOrganizationId },
+        select: { id: true, title: true, status: true, startsAt: true, endsAt: true },
+      });
+      if (!election) {
+        res.status(404).json({ error: "Election not found in the active organization." });
+        return;
+      }
+
+      const [membership, eligibility, participation, positions] = await Promise.all([
+        prisma.membership.findFirst({
+          where: {
+            userId: context.userId,
+            organizationId: context.activeOrganizationId,
+            status: "ACTIVE",
+            role: { in: ["VOTER", "CANDIDATE"] },
+          },
+          select: { id: true },
+        }),
+        prisma.voterEligibility.findUnique({
+          where: { electionId_userId: { electionId, userId: context.userId } },
+          select: { status: true },
+        }),
+        prisma.voterParticipation.findUnique({
+          where: { electionId_userId: { electionId, userId: context.userId } },
+          select: { participatedAt: true },
+        }),
+        prisma.position.findMany({
+          where: { electionId },
+          orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            name: true,
+            candidates: {
+              where: { status: "APPROVED" },
+              orderBy: { createdAt: "asc" },
+              select: { id: true, user: { select: { fullName: true } } },
+            },
+          },
+        }),
+      ]);
+
+      if (!membership || eligibility?.status !== "ELIGIBLE") {
+        res.status(403).json({ error: "An eligible voter or candidate membership is required to view this ballot." });
+        return;
+      }
+
+      const now = Date.now();
+      const withinWindow = Boolean(
+        election.startsAt && election.endsAt &&
+        election.startsAt.getTime() <= now &&
+        election.endsAt.getTime() > now,
+      );
+      res.json({
+        election,
+        hasVoted: Boolean(participation),
+        participatedAt: participation?.participatedAt ?? null,
+        canVote: !participation && election.status === "ACTIVE" && withinWindow,
+        positions: positions.map((position) => ({
+          id: position.id,
+          name: position.name,
+          candidates: position.candidates.map((candidate) => ({
+            id: candidate.id,
+            fullName: candidate.user.fullName,
+          })),
+        })),
+      });
+    } catch {
+      res.status(503).json({ error: "Ballot details are temporarily unavailable." });
+    }
+  },
+);
+
+router.get(
   "/tenant/elections/:electionId/ballot-status",
   requireSession,
   async (req: AuthenticatedRequest, res: Response) => {
