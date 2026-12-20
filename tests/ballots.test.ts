@@ -45,7 +45,7 @@ test("ballot encryption fails closed when keys are missing or reused", () => {
 
     process.env.BALLOT_ENCRYPTION_KEY = "a".repeat(64);
     process.env.BALLOT_INTEGRITY_KEY = "a".repeat(64);
-    assert.equal(encryptBallot({ selections: [] }), null);
+    assert.equal(encryptBallot({ selections: [] }, "election-1"), null);
   } finally {
     if (previousEncryption === undefined) delete process.env.BALLOT_ENCRYPTION_KEY;
     else process.env.BALLOT_ENCRYPTION_KEY = previousEncryption;
