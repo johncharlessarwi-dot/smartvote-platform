@@ -17,14 +17,16 @@ function bodyRecord(body: unknown): Record<string, unknown> | null {
 
 function parseDate(value: unknown): { valid: boolean; value: Date | null } {
   if (value === null || value === "") return { valid: true, value: null };
-  if (typeof value !== "string" || value.length > 64) return { valid: false, value: null };
+  if (typeof value !== "string" || value.length > 64 || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(value)) {
+    return { valid: false, value: null };
+  }
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return { valid: false, value: null };
   return { valid: true, value: date };
 }
 
 function validDescription(value: unknown): value is string | null {
-  return value === null || (typeof value === "string" && value.trim().length <= 2_000);
+  return value === null || (typeof value === "string" && value.length <= 2_000);
 }
 
 function organizationId(req: Request): string {
@@ -326,7 +328,7 @@ router.post(
     }
     if (body?.description !== undefined && (
       body.description !== null &&
-      (typeof body.description !== "string" || body.description.trim().length > 500)
+      (typeof body.description !== "string" || body.description.length > 500)
     )) {
       res.status(400).json({ error: "Position description must be at most 500 characters." });
       return;
