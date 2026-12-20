@@ -83,6 +83,7 @@ model Organization {
   updatedAt   DateTime           @updatedAt
 
   memberships Membership[]
+  sessions    Session[]
   elections   Election[]
   auditLogs   AuditLog[]
   subscription Subscription?
@@ -126,6 +127,7 @@ model Membership {
 model Session {
   id        String    @id @default(cuid())
   userId    String
+  activeOrganizationId String
   tokenHash String    @unique
   expiresAt DateTime
   revokedAt DateTime?
@@ -133,8 +135,10 @@ model Session {
   lastSeenAt DateTime @default(now())
 
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [activeOrganizationId], references: [id], onDelete: Cascade)
 
   @@index([userId, expiresAt])
+  @@index([activeOrganizationId, expiresAt])
   @@index([expiresAt])
 }
 
