@@ -163,8 +163,8 @@ router.post("/auth/login", requireTrustedOrigin, async (req: Request, res: Respo
     const membership = await prisma.membership.findFirst({
       where: {
         status: "ACTIVE",
-        organization: { slug: organizationSlug, status: "ACTIVE" },
-        user: { email, disabledAt: null },
+        organization: { is: { slug: organizationSlug, status: "ACTIVE" } },
+        user: { is: { email, disabledAt: null } },
       },
       include: {
         user: true,
@@ -251,7 +251,7 @@ router.get("/auth/me", requireSession, async (req: AuthenticatedRequest, res: Re
         fullName: true,
         email: true,
         memberships: {
-          where: { status: "ACTIVE", organization: { status: "ACTIVE" } },
+          where: { status: "ACTIVE", organization: { is: { status: "ACTIVE" } } },
           select: {
             role: true,
             organization: { select: { id: true, name: true, slug: true } },
@@ -282,7 +282,7 @@ router.get("/tenant/context", requireSession, async (req: AuthenticatedRequest, 
       where: {
         userId: req.authContext!.userId,
         status: "ACTIVE",
-        organization: { slug, status: "ACTIVE" },
+        organization: { is: { slug, status: "ACTIVE" } },
       },
       select: {
         role: true,
