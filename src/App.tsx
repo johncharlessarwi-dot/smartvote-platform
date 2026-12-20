@@ -1711,7 +1711,7 @@ export default function App() {
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-200">Verified organization workspace</p>
               <h1 id="tenant-home-title" className="mt-3 text-3xl font-extrabold">{orgAuthUser.orgName}</h1>
               <p className="mt-2 text-sm text-slate-300">Signed in as {orgAuthUser.username} · {orgAuthUser.role.replaceAll('_', ' ')}</p>
-              <p className="mt-5 inline-flex rounded-full border border-amber-300/40 bg-amber-300/10 px-3 py-1 text-xs font-bold text-amber-200">Core election modules are still in development</p>
+              <p className="mt-5 inline-flex rounded-full border border-amber-300/40 bg-amber-300/10 px-3 py-1 text-xs font-bold text-amber-200">Encrypted ballots · Verified post-election results</p>
             </div>
             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-5" aria-labelledby="tenant-organization-profile-title">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
@@ -2036,7 +2036,7 @@ export default function App() {
               <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5" aria-labelledby="tenant-members-title">
                 <div>
                   <h2 id="tenant-members-title" className="text-xl font-extrabold text-slate-900">Members and invitations</h2>
-                  <p className="mt-1 text-sm text-slate-500">Invite people to this organization. Invitation tokens are shown once and must be shared through a secure channel.</p>
+                  <p className="mt-1 text-sm text-slate-500">Invite people to this organization by email. Secure acceptance links expire after 72 hours and are never returned to the administrator when delivery succeeds.</p>
                 </div>
 
                 <form onSubmit={handleCreateTenantInvitation} className="grid gap-3 rounded-xl bg-slate-50 p-4 md:grid-cols-[1fr_200px_auto]">
