@@ -27,6 +27,20 @@ All POST/PATCH operations require a same-origin `Origin` header and use the Http
 - Election and position reads/writes are scoped by the active organization.
 - Mutations create audit events with actor, organization, target and action.
 
+
+## Voter eligibility and candidate workflows
+
+| Method | Route | Permission | Behavior |
+|---|---|---|---|
+| GET | `/api/tenant/elections/:id/voters` | OWNER, ADMIN, ELECTION_OFFICER | List eligible voter records for a DRAFT election. |
+| POST | `/api/tenant/elections/:id/voters/import` | OWNER, ADMIN, ELECTION_OFFICER | Add up to 500 email addresses that already belong to active VOTER memberships in this organization. |
+| PATCH | `/api/tenant/elections/:id/voters/:userId` | OWNER, ADMIN, ELECTION_OFFICER | Mark an existing eligibility record ELIGIBLE, SUSPENDED or REVOKED while the election is DRAFT. |
+| POST | `/api/tenant/elections/:id/positions/:positionId/candidates` | Active VOTER or CANDIDATE member | Submit one candidate application and optional manifesto for a position in a DRAFT election. |
+| GET | `/api/tenant/elections/:id/candidates` | OWNER, ADMIN, ELECTION_OFFICER | Review the candidate applications in the active organization's election. |
+| PATCH | `/api/tenant/elections/:id/candidates/:candidateId` | OWNER, ADMIN, ELECTION_OFFICER | Approve or reject an application while the election is DRAFT. |
+
+Voter import does not create accounts or send invitations. Every email must resolve to an existing, enabled user with an active VOTER membership in the same organization. Candidate applications are bound to the signed-in member and the selected position; the client cannot supply another user's ID. Every import, status change, application and review is audited transactionally.
+
 ## Not implemented yet
 
 Scheduling/activation, voter eligibility/import, candidate nominations and approval, notification delivery, ballot casting, tallying, publication and billing are not enabled by this phase. Do not interpret a DRAFT election record as an election ready to run. Ballot secrecy requires a separate cryptographic design and independent review.
