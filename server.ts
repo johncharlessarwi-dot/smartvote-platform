@@ -7,6 +7,7 @@ import { parseAiChatInput } from "./src/ai-input";
 import { authRouter } from "./src/server/auth";
 import { electionRouter } from "./src/server/elections";
 import { voterCandidateRouter } from "./src/server/voters-candidates";
+import { ballotRouter } from "./src/server/ballots";
 import { invitationRouter } from "./src/server/invitations";
 import { onboardingRouter } from "./src/server/onboarding";
 import { organizationRouter } from "./src/server/organization";
@@ -114,14 +115,15 @@ app.get("/api/architecture", (req, res) => {
 app.use("/api", authRouter);
 app.use("/api", electionRouter);
 app.use("/api", voterCandidateRouter);
+app.use("/api", ballotRouter);
 app.use("/api", invitationRouter);
 app.use("/api", onboardingRouter);
 app.use("/api", organizationRouter);
 app.use("/api", accountRecoveryRouter);
 
 // Legacy mock APIs are intentionally unavailable in production. Only endpoints
-// backed by database-backed identity, tenant context and draft election
-// management are exposed until each remaining SaaS module is implemented.
+// backed by database-backed identity, tenant context, election lifecycle,
+// eligibility, nominations and encrypted ballot submission are exposed.
 const productionApiAllowlist = new Set([
   "/architecture",
   "/auth/login",
