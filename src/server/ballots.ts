@@ -76,6 +76,22 @@ function uniqueConstraint(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
 }
 
+async function synchronizeElectionStatus(electionId: string, organizationId: string): Promise<void> {
+  const now = new Date();
+  await prisma.election.updateMany({
+    where: { id: electionId, organizationId, status: "SCHEDULED", endsAt: { lte: now } },
+    data: { status: "COMPLETED" },
+  });
+  await prisma.election.updateMany({
+    where: { id: electionId, organizationId, status: "SCHEDULED", startsAt: { lte: now }, endsAt: { gt: now } },
+    data: { status: "ACTIVE" },
+  });
+  await prisma.election.updateMany({
+    where: { id: electionId, organizationId, status: "ACTIVE", endsAt: { lte: now } },
+    data: { status: "COMPLETED" },
+  });
+}
+
 router.get(
   "/tenant/elections/:electionId/ballot-status",
   requireSession,
@@ -83,6 +99,7 @@ router.get(
     const context = auth(req);
     const electionId = routeParam(req, "electionId");
     try {
+      await synchronizeElectionStatus(electionId, context.activeOrganizationId);
       const election = await prisma.election.findFirst({
         where: { id: electionId, organizationId: context.activeOrganizationId },
         select: { id: true, status: true, startsAt: true, endsAt: true },
