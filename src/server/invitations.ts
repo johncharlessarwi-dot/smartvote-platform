@@ -477,6 +477,14 @@ router.post("/invitations/accept", requireTrustedOrigin, async (req: Request, re
         select: { id: true, email: true, role: true, organizationId: true },
       });
       if (!current) throw new InvitationError("EXPIRED", "This invitation is no longer available.");
+      if (current.role === "ADMIN" || current.role === "ELECTION_OFFICER") {
+        await transaction.$queryRaw`SELECT 1 FROM "Organization" WHERE "id" = ${current.organizationId} FOR UPDATE`;
+        const currentUsage = await transaction.membership.count({ where: { organizationId: current.organizationId, status: "ACTIVE", role: { in: ["OWNER", "ADMIN", "ELECTION_OFFICER"] } } });
+        if (wouldExceedPlanLimit("adminAccountsPerOrganization", currentUsage)) {
+          await recordPlanLimitBlock(transaction, { organizationId: current.organizationId, userId: null as unknown as string, limitName: "adminAccountsPerOrganization", currentUsage, maxAllowed: PLAN_LIMITS.FREE.adminAccountsPerOrganization, targetType: "Invitation", targetId: current.id });
+          return { planLimit: planLimitResponse("adminAccountsPerOrganization", currentUsage, PLAN_LIMITS.FREE.adminAccountsPerOrganization) };
+        }
+      }
 
       let account = await transaction.user.findUnique({
         where: { email: current.email },
@@ -559,6 +567,7 @@ router.post("/invitations/accept", requireTrustedOrigin, async (req: Request, re
       };
     });
 
+    if ("planLimit" in accepted) { res.status(403).json(accepted.planLimit); return; }
     res.status(200).json({
       accepted: true,
       ...accepted,
