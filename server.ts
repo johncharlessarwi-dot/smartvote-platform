@@ -1,3 +1,4 @@
+import "dotenv/config";
 import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
@@ -10,6 +11,14 @@ const PORT = Number(process.env.PORT) || 3000;
 app.disable("x-powered-by");
 
 app.use(express.json({ limit: '32kb', strict: true }));
+
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  next();
+});
 
 // Initialize Google Gen AI if key exists
 let aiClient: GoogleGenAI | null = null;
