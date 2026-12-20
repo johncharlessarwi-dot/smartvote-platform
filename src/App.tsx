@@ -3509,6 +3509,77 @@ export default function App() {
           </section>
         )}
 
+        {activeTab === 'candidate-portal' && (
+          <section className="mx-auto max-w-4xl space-y-6 py-4" aria-labelledby="candidate-portal-title">
+            <div className="rounded-3xl bg-gradient-to-r from-slate-950 via-blue-950 to-slate-900 p-8 text-white shadow-xl">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-200">Member nominations</p>
+              <h1 id="candidate-portal-title" className="mt-3 text-3xl font-extrabold">Candidate application portal</h1>
+              <p className="mt-2 text-sm text-slate-300">Apply for an open position in a draft election within your active organization.</p>
+            </div>
+            {!orgAuthUser.loggedIn ? (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center space-y-3">
+                <p className="text-sm font-semibold text-amber-900">Sign in with your organization account to submit a nomination.</p>
+                <button type="button" onClick={() => setActiveTab('org-login')} className="rounded-xl bg-blue-900 px-5 py-3 text-xs font-bold text-white">Organization sign in</button>
+              </div>
+            ) : !['VOTER', 'CANDIDATE'].includes(orgAuthUser.membershipRole) ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+                Candidate applications require an active VOTER or CANDIDATE membership. Contact your organization administrator if your role is incorrect.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {tenantElectionsLoading && <p role="status" className="text-sm text-slate-500">Loading draft elections...</p>}
+                {tenantElectionsError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{tenantElectionsError}</p>}
+                {tenantElections.filter((election) => election.status === 'DRAFT').length === 0 && !tenantElectionsLoading && (
+                  <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+                    <h2 className="text-lg font-bold text-slate-900">No open nominations</h2>
+                    <p className="mt-2 text-sm text-slate-500">There are no draft elections accepting candidate applications in this organization.</p>
+                  </div>
+                )}
+                {tenantElections.filter((election) => election.status === 'DRAFT').map((election) => (
+                  <article key={election.id} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+                    <div>
+                      <h2 className="text-lg font-extrabold text-slate-900">{election.title}</h2>
+                      <p className="mt-1 text-xs text-slate-500">{election.description || 'Organization election'}</p>
+                    </div>
+                    {(election.positions || []).length === 0 ? (
+                      <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">The administrator has not added any positions yet.</p>
+                    ) : (
+                      <div className="space-y-4">
+                        {election.positions.map((position: any) => {
+                          const key = `${election.id}:${position.id}`;
+                          return (
+                            <form key={position.id} onSubmit={(event) => handleApplyForTenantPosition(election.id, position.id, event)} className="rounded-xl border border-slate-200 p-4 space-y-3">
+                              <div>
+                                <h3 className="text-sm font-bold text-slate-900">{position.name}</h3>
+                                <p className="mt-1 text-[11px] text-slate-500">Submit a concise manifesto for review by the election administrator.</p>
+                              </div>
+                              <textarea
+                                required
+                                maxLength={3000}
+                                rows={4}
+                                value={tenantCandidateApplications[key] || ''}
+                                onChange={(event) => setTenantCandidateApplications((current) => ({ ...current, [key]: event.target.value }))}
+                                className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm"
+                                placeholder="Describe your experience, priorities and plans for this role..."
+                              />
+                              {tenantCandidateMessages[key] && <p role="status" className="text-xs text-emerald-700">{tenantCandidateMessages[key]}</p>}
+                              {tenantCandidateErrors[key] && <p role="alert" className="text-xs text-red-600">{tenantCandidateErrors[key]}</p>}
+                              <div className="flex justify-end">
+                                <button type="submit" className="rounded-lg bg-blue-900 px-4 py-2 text-xs font-bold text-white">Submit application</button>
+                              </div>
+                            </form>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </article>
+                ))}
+                <button type="button" onClick={handleRefreshTenantElections} disabled={tenantElectionsLoading} className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 disabled:opacity-60">Refresh nominations</button>
+              </div>
+            )}
+          </section>
+        )}
+
         {/* TAB: ORGANIZATION LOGIN (/organization/login) */}
         {/* ========================================================== */}
         {activeTab === 'org-login' && (
