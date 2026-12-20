@@ -114,6 +114,7 @@ async function requireSession(req: AuthenticatedRequest, res: Response, next: Ne
         revokedAt: null,
         expiresAt: { gt: new Date() },
         user: { disabledAt: null },
+        organization: { is: { status: "ACTIVE" } },
       },
       select: { id: true, userId: true, activeOrganizationId: true },
     });
@@ -121,6 +122,21 @@ async function requireSession(req: AuthenticatedRequest, res: Response, next: Ne
     if (!session) {
       clearSessionCookie(res);
       res.status(401).json({ error: "Session is invalid or expired." });
+      return;
+    }
+
+    const activeMembership = await prisma.membership.findFirst({
+      where: {
+        userId: session.userId,
+        organizationId: session.activeOrganizationId,
+        status: "ACTIVE",
+      },
+      select: { id: true },
+    });
+    if (!activeMembership) {
+      await prisma.session.update({ where: { id: session.id }, data: { revokedAt: new Date() } });
+      clearSessionCookie(res);
+      res.status(403).json({ error: "Active organization membership is required." });
       return;
     }
 
@@ -183,23 +199,26 @@ router.post("/auth/login", requireTrustedOrigin, async (req: Request, res: Respo
 
     const token = randomBytes(32).toString("base64url");
     const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-    const session = await prisma.session.create({
-      data: {
-        userId: membership.userId,
-        activeOrganizationId: membership.organizationId,
-        tokenHash: sha256(token),
-        expiresAt,
-      },
-    });
+    const session = await prisma.$transaction(async (transaction) => {
+      const createdSession = await transaction.session.create({
+        data: {
+          userId: membership.userId,
+          activeOrganizationId: membership.organizationId,
+          tokenHash: sha256(token),
+          expiresAt,
+        },
+      });
 
-    await prisma.auditLog.create({
-      data: {
-        organizationId: membership.organizationId,
-        userId: membership.userId,
-        action: "AUTH_LOGIN",
-        targetType: "Session",
-        targetId: session.id,
-      },
+      await transaction.auditLog.create({
+        data: {
+          organizationId: membership.organizationId,
+          userId: membership.userId,
+          action: "AUTH_LOGIN",
+          targetType: "Session",
+          targetId: createdSession.id,
+        },
+      });
+      return createdSession;
     });
 
     writeSessionCookie(res, token, SESSION_TTL_MS);
@@ -295,6 +314,11 @@ router.get("/tenant/context", requireSession, async (req: AuthenticatedRequest, 
       res.status(403).json({ error: "You do not have an active membership in this organization." });
       return;
     }
+
+    await prisma.session.update({
+      where: { id: req.authContext!.sessionId },
+      data: { activeOrganizationId: membership.organization.id },
+    });
 
     res.setHeader("Cache-Control", "no-store");
     res.json({ organization: membership.organization, role: membership.role });
