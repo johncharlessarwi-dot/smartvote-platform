@@ -123,6 +123,56 @@ test("organization invitations support development fallback and fail closed in p
       await prisma.invitation.count({ where: { organizationId, email: productionEmail } }),
       0,
     );
+
+    process.env.APP_URL = "https://smartvote.example";
+    process.env.RESEND_API_KEY = "re_test_key";
+    process.env.EMAIL_FROM = "SmartVote <no-reply@smartvote.example>";
+    const originalFetch = globalThis.fetch;
+    let resendStatus = 200;
+    const resendRequests: Array<{ to: string[]; html: string }> = [];
+    globalThis.fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url === "https://api.resend.com/emails") {
+        const body = JSON.parse(String(init?.body)) as { to: string[]; html: string };
+        resendRequests.push(body);
+        return new Response("{}", { status: resendStatus });
+      }
+      return originalFetch(input, init);
+    };
+
+    try {
+      const emailedInvitation = await fetch(`${origin}/api/tenant/invitations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookie, Origin: origin },
+        body: JSON.stringify({ email: productionEmail, role: "AUDITOR" }),
+      });
+      assert.equal(emailedInvitation.status, 201);
+      const emailedBody = await emailedInvitation.json() as { delivery: string; token?: string };
+      assert.equal(emailedBody.delivery, "EMAIL_SENT");
+      assert.equal("token" in emailedBody, false);
+      assert.equal(resendRequests.length, 1);
+      assert.deepEqual(resendRequests[0]?.to, [productionEmail]);
+      const inviteLink = resendRequests[0]?.html.match(/href="([^"]+)"/)?.[1];
+      assert.ok(inviteLink);
+      assert.ok(new URL(inviteLink).searchParams.get("acceptInvitation"));
+
+      resendStatus = 500;
+      const failedDeliveryEmail = `failed-${suffix}@example.test`;
+      const failedInvitation = await fetch(`${origin}/api/tenant/invitations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookie, Origin: origin },
+        body: JSON.stringify({ email: failedDeliveryEmail, role: "VOTER" }),
+      });
+      assert.equal(failedInvitation.status, 503);
+      const revokedInvitation = await prisma.invitation.findFirst({
+        where: { organizationId, email: failedDeliveryEmail },
+        select: { status: true, revokedAt: true },
+      });
+      assert.equal(revokedInvitation?.status, "REVOKED");
+      assert.ok(revokedInvitation?.revokedAt);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   } finally {
     if (previous.nodeEnv === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = previous.nodeEnv;
