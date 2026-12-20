@@ -128,6 +128,7 @@ export default function App() {
   const [tenantInvitationEmail, setTenantInvitationEmail] = useState('');
   const [tenantInvitationRole, setTenantInvitationRole] = useState('VOTER');
   const [tenantInvitationToken, setTenantInvitationToken] = useState('');
+  const [tenantInvitationMessage, setTenantInvitationMessage] = useState('');
   const [tenantInvitationCreating, setTenantInvitationCreating] = useState(false);
   const [tenantInvitationCopied, setTenantInvitationCopied] = useState(false);
   const [invitationAcceptToken, setInvitationAcceptToken] = useState('');
@@ -493,7 +494,9 @@ export default function App() {
   const handleCreateTenantInvitation = async (e: React.FormEvent) => {
     e.preventDefault();
     setTenantAccessError('');
+    setTenantInvitationMessage('');
     setTenantInvitationToken('');
+    setTenantInvitationCopied(false);
     setTenantInvitationCreating(true);
     try {
       const response = await fetch('/api/tenant/invitations', {
@@ -504,7 +507,8 @@ export default function App() {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Invitation could not be created.');
-      setTenantInvitationToken(result.token);
+      setTenantInvitationToken(result.token || '');
+      setTenantInvitationMessage(result.message || (result.delivery === 'EMAIL_SENT' ? 'Invitation email sent.' : 'Invitation created.'));
       setTenantInvitationEmail('');
       const listResponse = await fetch('/api/tenant/invitations', { credentials: 'include' });
       const listResult = await listResponse.json().catch(() => ({}));
@@ -875,10 +879,12 @@ export default function App() {
     const currentUrl = new URL(window.location.href);
     const verificationToken = currentUrl.searchParams.get('verifyEmail');
     const resetToken = currentUrl.searchParams.get('resetPassword');
-    if (!verificationToken && !resetToken) return;
+    const invitationToken = currentUrl.searchParams.get('acceptInvitation');
+    if (!verificationToken && !resetToken && !invitationToken) return;
 
     currentUrl.searchParams.delete('verifyEmail');
     currentUrl.searchParams.delete('resetPassword');
+    currentUrl.searchParams.delete('acceptInvitation');
     window.history.replaceState({}, document.title, currentUrl.pathname + currentUrl.search + currentUrl.hash);
 
     if (verificationToken) {
@@ -890,6 +896,12 @@ export default function App() {
       setShowPasswordReset(true);
       setShowOrgSignup(false);
       setActiveTab('org-login');
+    }
+    if (invitationToken) {
+      setInvitationAcceptToken(invitationToken);
+      setInvitationAcceptError('');
+      setInvitationAcceptMessage('Your secure invitation link is ready. Complete the form to join your organization.');
+      setActiveTab('invitation-accept');
     }
   }, []);
 
@@ -1525,7 +1537,7 @@ export default function App() {
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-blue-700">Organization onboarding</p>
               <h1 id="invitation-accept-title" className="mt-2 text-2xl font-extrabold text-slate-900">Accept your invitation</h1>
-              <p className="mt-2 text-sm text-slate-600">Enter the one-time token shared by your organization administrator. Existing verified accounts can leave the name and password blank.</p>
+              <p className="mt-2 text-sm text-slate-600">Your organization administrator sent you a secure one-time invitation link. The token is filled in automatically. Existing verified accounts can leave the name and password blank.</p>
             </div>
             <form onSubmit={handleAcceptTenantInvitation} className="space-y-4">
               <div>
@@ -1540,6 +1552,7 @@ export default function App() {
                 <label className="mb-1 block text-xs font-bold text-slate-700">Create password (new or unverified accounts only)</label>
                 <input type="password" value={invitationAcceptPassword} onChange={(event) => setInvitationAcceptPassword(event.target.value)} minLength={12} maxLength={256} className="w-full rounded-xl border border-slate-200 p-3 text-sm" placeholder="At least 12 characters" />
               </div>
+              {invitationAcceptMessage && <p role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">{invitationAcceptMessage}</p>}
               {invitationAcceptError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{invitationAcceptError}</p>}
               <button type="submit" disabled={invitationAcceptBusy} className="w-full rounded-xl bg-blue-900 p-3 text-sm font-bold text-white disabled:opacity-60">
                 {invitationAcceptBusy ? 'Accepting invitation...' : 'Accept invitation'}
@@ -1857,6 +1870,7 @@ export default function App() {
                   </button>
                 </form>
 
+                {tenantInvitationMessage && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{tenantInvitationMessage}</p>}
                 {tenantInvitationToken && (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-2">
                     <p className="text-xs font-bold text-amber-900">One-time invitation token — copy it now</p>
@@ -1864,7 +1878,7 @@ export default function App() {
                     <div className="flex flex-wrap items-center gap-3">
                       <button type="button" onClick={handleCopyTenantInvitation} className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white">Copy token</button>
                       {tenantInvitationCopied && <span className="text-xs font-semibold text-emerald-700">Copied</span>}
-                      <span className="text-xs text-amber-800">The API does not send email. Share this token privately.</span>
+                      <span className="text-xs text-amber-800">Email delivery is unavailable in development. Share this one-time token privately.</span>
                     </div>
                   </div>
                 )}

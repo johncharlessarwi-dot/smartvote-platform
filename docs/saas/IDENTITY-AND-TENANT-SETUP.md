@@ -39,6 +39,9 @@ The bootstrap command refuses to run if the database already contains an organiz
 - `POST /api/auth/verification/resend`: requests a new verification link. The response does not disclose whether an account exists.
 - `POST /api/auth/password-reset/request`: sends a one-time reset link to a verified account, with the same generic response for known and unknown emails.
 - `POST /api/auth/password-reset/confirm`: consumes a 30-minute token, updates the password and revokes every active session for that account.
+- `POST /api/tenant/invitations`: OWNER/ADMIN only; creates a 72-hour, one-time invitation and sends a secure Resend link when email is configured. Outside production, it can return a one-time token for manual secure sharing.
+- `PATCH /api/tenant/invitations/:invitationId/revoke`: revokes a pending invitation.
+- `POST /api/invitations/accept`: accepts a one-time invitation token, creates/verifies a new account when required and activates the invited membership. Email links open the in-app acceptance form automatically.
 - `GET /api/auth/mfa/status`: returns the current account's MFA state and whether the server is configured for MFA.
 - `POST /api/auth/mfa/setup`: OWNER/ADMIN only; creates an encrypted TOTP secret and returns a one-time provisioning secret/URI.
 - `POST /api/auth/mfa/enable`: verifies a six-digit TOTP code, enables MFA, revokes other sessions and returns ten one-time recovery codes.
@@ -64,12 +67,12 @@ State-changing authentication requests require a same-origin `Origin` header. Se
 
 This is the identity and tenant foundation, not the completed SaaS product.
 
-- Organization self-service registration, one-time email verification and invitations are implemented. Password reset and optional TOTP MFA are implemented. MFA uses encrypted secrets, one-time recovery codes and login challenges. Set `REQUIRE_ADMIN_MFA=true` only after owners/admins have enrolled; otherwise MFA remains optional. The bootstrap owner is marked verified because the operator provisions that identity out of band.
-- Tenant-scoped member management, invitations and basic organization profile settings are implemented. Logo upload/storage, clubs, advanced audit reporting and subscription billing are not complete. Draft election/position management, voter eligibility import for existing VOTER members, candidate applications and candidate review are implemented. Election scheduling/activation is not.
-- Legacy demo APIs outside identity, tenant context and draft election/position management return `503 MODULE_NOT_READY` outside explicit development mode. Do not remove the production allowlist guard until each module has server-side authorization and integration tests.
+- Organization self-service registration, one-time email verification, Resend-backed invitation delivery and one-time invitation acceptance are implemented. If email delivery fails, the pending invitation is revoked. Production refuses to create invitations without configured email delivery; non-production environments can use the manual secure-share fallback. Password reset and optional TOTP MFA are implemented. MFA uses encrypted secrets, one-time recovery codes and login challenges. Set `REQUIRE_ADMIN_MFA=true` only after owners/admins have enrolled; otherwise MFA remains optional. The bootstrap owner is marked verified because the operator provisions that identity out of band.
+- Tenant-scoped member management, invitations and basic organization profile settings are implemented. Logo upload/storage, clubs, advanced audit reporting and subscription billing are not complete. Draft election/position management, voter eligibility import for existing VOTER members, candidate applications, candidate review, election launch/scheduling, encrypted ballot submission, one-vote-per-voter enforcement and verified post-election aggregate tally are implemented. Live tally and independently verifiable public results are not.
+- Legacy demo APIs outside identity, tenant context, election lifecycle, ballot and aggregate-results modules return `503 MODULE_NOT_READY` outside explicit development mode. Do not remove the production allowlist guard until each module has server-side authorization and integration tests.
 - The browser tenant landing page shows only verified account/organization context. It does not represent live election data.
 - The schema deliberately separates voter participation from ballot contents. This separation alone does **not** prove ballot anonymity: timestamps, operational logs, encryption-key custody, administrator access and correlation risks still require a formal threat model and independent cryptographic review.
-- Ballot casting, live results and real elections remain disabled. Do not load real voter registers or run a real election with this release.
+- A basic encrypted ballot workflow and post-election aggregate tally are implemented, but this is not an independently verifiable or cryptographically unlinkable secret-ballot protocol. Do not load real voter registers or run legally binding/high-stakes elections until independent election-security review, key-custody procedures, backup/restore drills and operational controls are complete.
 
 ## Multi-factor authentication operations
 
