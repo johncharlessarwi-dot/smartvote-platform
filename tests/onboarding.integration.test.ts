@@ -104,7 +104,8 @@ test("organization self-service signup verifies owner email before login", {
     assert.equal((await verified.json() as { verified: boolean }).verified, true);
 
     const user = await prisma.user.findUnique({ where: { email }, select: { id: true, emailVerifiedAt: true } });
-    assert.ok(user?.emailVerifiedAt);
+    assert.ok(user);
+    assert.ok(user.emailVerifiedAt);
     userId = user.id;
 
     const ownerMembership = await prisma.membership.findFirst({
