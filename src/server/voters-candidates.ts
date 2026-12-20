@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { prisma } from "./db";
 import { PLAN_LIMITS } from "../config/plans";
-import { planLimitResponse, recordPlanLimitBlock } from "./plan-limits";
+import { planLimitResponse, recordPlanLimitBlock, wouldExceedPlanLimit } from "./plan-limits";
 import {
   requireSession,
   requireTenantRole,
@@ -129,7 +129,7 @@ router.post(
         const existing = await transaction.voterEligibility.findMany({ where: { electionId: election.id }, select: { userId: true } });
         const known = new Set(existing.map((row) => row.userId));
         const additional = memberships.filter((membership) => !known.has(membership.userId)).length;
-        if (currentUsage + additional > PLAN_LIMITS.FREE.votersPerElection) {
+        if (wouldExceedPlanLimit("votersPerElection", currentUsage, additional)) {
           await recordPlanLimitBlock(transaction, { organizationId: organizationId(req), userId: userId(req), limitName: "votersPerElection", currentUsage, maxAllowed: PLAN_LIMITS.FREE.votersPerElection, targetType: "Election", targetId: election.id });
           return { planLimit: planLimitResponse("votersPerElection", currentUsage, PLAN_LIMITS.FREE.votersPerElection) };
         }
@@ -275,7 +275,7 @@ router.post(
       const candidate = await prisma.$transaction(async (transaction) => {
         await transaction.$queryRaw`SELECT 1 FROM "Election" WHERE "id" = ${election.id} FOR UPDATE`;
         const currentUsage = await transaction.candidate.count({ where: { position: { is: { electionId: election.id } } } });
-        if (currentUsage >= PLAN_LIMITS.FREE.candidatesPerElection) {
+        if (wouldExceedPlanLimit("candidatesPerElection", currentUsage)) {
           await recordPlanLimitBlock(transaction, { organizationId: organizationId(req), userId: userId(req), limitName: "candidatesPerElection", currentUsage, maxAllowed: PLAN_LIMITS.FREE.candidatesPerElection, targetType: "Election", targetId: election.id });
           return { planLimit: planLimitResponse("candidatesPerElection", currentUsage, PLAN_LIMITS.FREE.candidatesPerElection) };
         }
