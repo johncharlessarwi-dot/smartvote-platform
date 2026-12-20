@@ -89,6 +89,17 @@ export default function App() {
   const [tenantElections, setTenantElections] = useState<any[]>([]);
   const [tenantElectionsLoading, setTenantElectionsLoading] = useState(false);
   const [tenantElectionsError, setTenantElectionsError] = useState('');
+  const [tenantElectionLaunchBusyFor, setTenantElectionLaunchBusyFor] = useState<string | null>(null);
+  const [tenantElectionActionErrors, setTenantElectionActionErrors] = useState<Record<string, string>>({});
+  const [tenantElectionActionMessages, setTenantElectionActionMessages] = useState<Record<string, string>>({});
+  const [tenantElectionResults, setTenantElectionResults] = useState<Record<string, any>>({});
+  const [tenantElectionResultsLoadingFor, setTenantElectionResultsLoadingFor] = useState<string | null>(null);
+  const [voterBallots, setVoterBallots] = useState<Record<string, any>>({});
+  const [voterBallotsLoadingFor, setVoterBallotsLoadingFor] = useState<string | null>(null);
+  const [voterBallotSelections, setVoterBallotSelections] = useState<Record<string, Record<string, string>>>({});
+  const [voterBallotBusyFor, setVoterBallotBusyFor] = useState<string | null>(null);
+  const [voterBallotErrors, setVoterBallotErrors] = useState<Record<string, string>>({});
+  const [voterBallotReceipts, setVoterBallotReceipts] = useState<Record<string, string>>({});
   const [tenantElectionTitle, setTenantElectionTitle] = useState('');
   const [tenantElectionDescription, setTenantElectionDescription] = useState('');
   const [tenantElectionStartsAt, setTenantElectionStartsAt] = useState('');
@@ -488,6 +499,131 @@ export default function App() {
       setTenantElectionsError(error instanceof Error ? error.message : 'Election could not be created.');
     } finally {
       setTenantElectionCreating(false);
+    }
+  };
+
+
+  const handleRefreshTenantElections = async () => {
+    setTenantElectionsLoading(true);
+    setTenantElectionsError('');
+    try {
+      const response = await fetch('/api/tenant/elections', { credentials: 'include' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Could not refresh elections.');
+      setTenantElections(result.elections || []);
+    } catch (error) {
+      setTenantElectionsError(error instanceof Error ? error.message : 'Could not refresh elections.');
+    } finally {
+      setTenantElectionsLoading(false);
+    }
+  };
+
+  const handleLaunchTenantElection = async (electionId: string) => {
+    setTenantElectionActionErrors((current) => ({ ...current, [electionId]: '' }));
+    setTenantElectionActionMessages((current) => ({ ...current, [electionId]: '' }));
+    setTenantElectionLaunchBusyFor(electionId);
+    try {
+      const response = await fetch(`/api/tenant/elections/${electionId}/launch`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Election could not be launched.');
+      setTenantElections((current) => current.map((election) =>
+        election.id === electionId ? { ...election, ...result.election } : election
+      ));
+      setTenantElectionActionMessages((current) => ({
+        ...current,
+        [electionId]: result.election.status === 'SCHEDULED'
+          ? 'Election launched and scheduled. It will open at the configured start time.'
+          : 'Election is now active and accepting eligible ballots.'
+      }));
+    } catch (error) {
+      setTenantElectionActionErrors((current) => ({
+        ...current,
+        [electionId]: error instanceof Error ? error.message : 'Election could not be launched.'
+      }));
+    } finally {
+      setTenantElectionLaunchBusyFor(null);
+    }
+  };
+
+  const handleLoadTenantResults = async (electionId: string) => {
+    setTenantElectionActionErrors((current) => ({ ...current, [electionId]: '' }));
+    setTenantElectionResultsLoadingFor(electionId);
+    try {
+      const response = await fetch(`/api/tenant/elections/${electionId}/results`, { credentials: 'include' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Verified results could not be loaded.');
+      setTenantElectionResults((current) => ({ ...current, [electionId]: result }));
+    } catch (error) {
+      setTenantElectionActionErrors((current) => ({
+        ...current,
+        [electionId]: error instanceof Error ? error.message : 'Verified results could not be loaded.'
+      }));
+    } finally {
+      setTenantElectionResultsLoadingFor(null);
+    }
+  };
+
+  const handleLoadVoterBallot = async (electionId: string) => {
+    setVoterBallotErrors((current) => ({ ...current, [electionId]: '' }));
+    setVoterBallotsLoadingFor(electionId);
+    try {
+      const response = await fetch(`/api/tenant/elections/${electionId}/ballot`, { credentials: 'include' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Ballot could not be loaded.');
+      setVoterBallots((current) => ({ ...current, [electionId]: result }));
+      setVoterBallotSelections((current) => current[electionId] ? current : ({
+        ...current,
+        [electionId]: Object.fromEntries((result.positions || []).map((position: any) => [position.id, '']))
+      }));
+    } catch (error) {
+      setVoterBallotErrors((current) => ({
+        ...current,
+        [electionId]: error instanceof Error ? error.message : 'Ballot could not be loaded.'
+      }));
+    } finally {
+      setVoterBallotsLoadingFor(null);
+    }
+  };
+
+  const handleCastTenantBallot = async (electionId: string, event: React.FormEvent) => {
+    event.preventDefault();
+    const ballot = voterBallots[electionId];
+    const selections = Object.entries(voterBallotSelections[electionId] || {})
+      .filter(([, candidateId]) => Boolean(candidateId))
+      .map(([positionId, candidateId]) => ({ positionId, candidateId }));
+    if (!ballot || selections.length !== ballot.positions.length) {
+      setVoterBallotErrors((current) => ({ ...current, [electionId]: 'Select one approved candidate for every position before submitting.' }));
+      return;
+    }
+
+    setVoterBallotErrors((current) => ({ ...current, [electionId]: '' }));
+    setVoterBallotBusyFor(electionId);
+    try {
+      const response = await fetch(`/api/tenant/elections/${electionId}/ballots`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ selections })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Your ballot could not be submitted.');
+      setVoterBallotReceipts((current) => ({ ...current, [electionId]: result.receipt }));
+      setVoterBallots((current) => ({
+        ...current,
+        [electionId]: { ...current[electionId], hasVoted: true, canVote: false }
+      }));
+      setVoterBallotSelections((current) => ({ ...current, [electionId]: {} }));
+    } catch (error) {
+      setVoterBallotErrors((current) => ({
+        ...current,
+        [electionId]: error instanceof Error ? error.message : 'Your ballot could not be submitted.'
+      }));
+    } finally {
+      setVoterBallotBusyFor(null);
     }
   };
 
