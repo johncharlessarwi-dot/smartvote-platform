@@ -106,12 +106,14 @@ test("database-backed login is tenant-scoped, rejects cross-tenant access and re
     assert.deepEqual(meBody.memberships.map((membership) => membership.organization.slug), [slug]);
 
     const allowedTenant = await fetch(`${baseUrl}/api/tenant/context`, {
-      headers: { Cookie: cookie, "x-organization-slug": slug },
+      method: "POST",
+      headers: { Cookie: cookie, Origin: origin, "x-organization-slug": slug },
     });
     assert.equal(allowedTenant.status, 200);
 
     const forbiddenTenant = await fetch(`${baseUrl}/api/tenant/context`, {
-      headers: { Cookie: cookie, "x-organization-slug": outsiderSlug },
+      method: "POST",
+      headers: { Cookie: cookie, Origin: origin, "x-organization-slug": outsiderSlug },
     });
     assert.equal(forbiddenTenant.status, 403);
 
