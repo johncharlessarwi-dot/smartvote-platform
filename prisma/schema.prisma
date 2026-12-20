@@ -39,6 +39,7 @@ enum InvitationStatus {
   PENDING
   ACCEPTED
   REVOKED
+  EXPIRED
 }
 
 enum ElectionStatus {
