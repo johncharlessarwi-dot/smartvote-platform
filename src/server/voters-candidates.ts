@@ -113,7 +113,7 @@ router.post(
         where: {
           organizationId: organizationId(req),
           status: "ACTIVE",
-          role: "VOTER",
+          role: { in: ["VOTER", "CANDIDATE"] },
           user: { is: { email: { in: emails }, disabledAt: null } },
         },
         select: { userId: true, user: { select: { email: true } } },
