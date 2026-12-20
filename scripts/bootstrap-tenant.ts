@@ -34,7 +34,7 @@ async function main(): Promise<void> {
   const passwordHash = await hashPassword(password);
   const organization = await prisma.$transaction(async (transaction) => {
     // Serialize concurrent first-tenant bootstraps so only one can initialize an empty database.
-    await transaction.$queryRaw`SELECT pg_advisory_xact_lock(881234, 1)`;
+    await transaction.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(881234, 1)) AS bootstrap_lock`;
     const existingOrganizations = await transaction.organization.count();
     if (existingOrganizations > 0) {
       throw new Error("Bootstrap is restricted to an empty database. Use the audited invitation workflow for additional organizations.");

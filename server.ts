@@ -7,6 +7,7 @@ import { parseAiChatInput } from "./src/ai-input";
 import { authRouter } from "./src/server/auth";
 import { electionRouter } from "./src/server/elections";
 import { voterCandidateRouter } from "./src/server/voters-candidates";
+import { invitationRouter } from "./src/server/invitations";
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -110,6 +111,7 @@ app.get("/api/architecture", (req, res) => {
 app.use("/api", authRouter);
 app.use("/api", electionRouter);
 app.use("/api", voterCandidateRouter);
+app.use("/api", invitationRouter);
 
 // Legacy mock APIs are intentionally unavailable in production. Only endpoints
 // backed by database-backed identity, tenant context and draft election
@@ -120,10 +122,12 @@ const productionApiAllowlist = new Set([
   "/auth/logout",
   "/auth/me",
   "/tenant/context",
+  "/invitations/accept",
 ]);
 app.use("/api", (req, res, next) => {
   const isTenantElectionApi = req.path === "/tenant/elections" || req.path.startsWith("/tenant/elections/");
-  if (process.env.NODE_ENV !== "development" && !productionApiAllowlist.has(req.path) && !isTenantElectionApi) {
+  const isTenantMembershipApi = req.path === "/tenant/members" || req.path.startsWith("/tenant/members/") || req.path === "/tenant/invitations" || req.path.startsWith("/tenant/invitations/");
+  if (process.env.NODE_ENV !== "development" && !productionApiAllowlist.has(req.path) && !isTenantElectionApi && !isTenantMembershipApi) {
     res.status(503).json({
       error: "This API module is not production-enabled yet.",
       code: "MODULE_NOT_READY",

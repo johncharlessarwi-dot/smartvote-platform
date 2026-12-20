@@ -81,6 +81,21 @@ export default function App() {
   const [tenantCandidateErrors, setTenantCandidateErrors] = useState<Record<string, string>>({});
   const [tenantCandidates, setTenantCandidates] = useState<Record<string, any[]>>({});
   const [tenantCandidatesLoadingFor, setTenantCandidatesLoadingFor] = useState<string | null>(null);
+  const [tenantMembers, setTenantMembers] = useState<any[]>([]);
+  const [tenantInvitations, setTenantInvitations] = useState<any[]>([]);
+  const [tenantAccessLoading, setTenantAccessLoading] = useState(false);
+  const [tenantAccessError, setTenantAccessError] = useState('');
+  const [tenantInvitationEmail, setTenantInvitationEmail] = useState('');
+  const [tenantInvitationRole, setTenantInvitationRole] = useState('VOTER');
+  const [tenantInvitationToken, setTenantInvitationToken] = useState('');
+  const [tenantInvitationCreating, setTenantInvitationCreating] = useState(false);
+  const [tenantInvitationCopied, setTenantInvitationCopied] = useState(false);
+  const [invitationAcceptToken, setInvitationAcceptToken] = useState('');
+  const [invitationAcceptName, setInvitationAcceptName] = useState('');
+  const [invitationAcceptPassword, setInvitationAcceptPassword] = useState('');
+  const [invitationAcceptBusy, setInvitationAcceptBusy] = useState(false);
+  const [invitationAcceptError, setInvitationAcceptError] = useState('');
+  const [invitationAcceptMessage, setInvitationAcceptMessage] = useState('');
   const [orgDashboardSubTab, setOrgDashboardSubTab] = useState<'overview' | 'elections' | 'candidates' | 'voters' | 'campaigns' | 'reports' | 'notifications' | 'audit-logs' | 'settings'>('overview');
 
   const handleOrgLogin = async (e: React.FormEvent) => {
@@ -181,6 +196,90 @@ export default function App() {
       setTenantElectionsError(error instanceof Error ? error.message : 'Election could not be created.');
     } finally {
       setTenantElectionCreating(false);
+    }
+  };
+
+  const handleCreateTenantInvitation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTenantAccessError('');
+    setTenantInvitationToken('');
+    setTenantInvitationCreating(true);
+    try {
+      const response = await fetch('/api/tenant/invitations', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: tenantInvitationEmail, role: tenantInvitationRole })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Invitation could not be created.');
+      setTenantInvitationToken(result.token);
+      setTenantInvitationEmail('');
+      const listResponse = await fetch('/api/tenant/invitations', { credentials: 'include' });
+      const listResult = await listResponse.json().catch(() => ({}));
+      if (listResponse.ok) setTenantInvitations(listResult.invitations || []);
+    } catch (error) {
+      setTenantAccessError(error instanceof Error ? error.message : 'Invitation could not be created.');
+    } finally {
+      setTenantInvitationCreating(false);
+    }
+  };
+
+  const handleCopyTenantInvitation = async () => {
+    if (!tenantInvitationToken) return;
+    try {
+      await navigator.clipboard.writeText(tenantInvitationToken);
+      setTenantInvitationCopied(true);
+    } catch {
+      setTenantAccessError('Copy failed. Select and copy the invitation token manually.');
+    }
+  };
+
+  const handleRevokeTenantInvitation = async (invitationId: string) => {
+    try {
+      const response = await fetch(`/api/tenant/invitations/${invitationId}/revoke`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Invitation could not be revoked.');
+      setTenantInvitations((current) => current.map((invitation) =>
+        invitation.id === invitationId ? result.invitation : invitation
+      ));
+    } catch (error) {
+      setTenantAccessError(error instanceof Error ? error.message : 'Invitation could not be revoked.');
+    }
+  };
+
+  const handleAcceptTenantInvitation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setInvitationAcceptError('');
+    setInvitationAcceptMessage('');
+    setInvitationAcceptBusy(true);
+    try {
+      const response = await fetch('/api/invitations/accept', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token: invitationAcceptToken,
+          fullName: invitationAcceptName,
+          password: invitationAcceptPassword
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Invitation could not be accepted.');
+      setOrgLoginOrganizationSlug(result.organization.slug);
+      setOrgLoginEmail(result.user.email);
+      setInvitationAcceptToken('');
+      setInvitationAcceptPassword('');
+      setInvitationAcceptMessage('Invitation accepted. Sign in with your existing password, or the password you created during acceptance.');
+      setActiveTab('org-login');
+    } catch (error) {
+      setInvitationAcceptError(error instanceof Error ? error.message : 'Invitation could not be accepted.');
+    } finally {
+      setInvitationAcceptBusy(false);
     }
   };
 
@@ -541,6 +640,42 @@ export default function App() {
 
     return () => { cancelled = true; };
   }, [orgAuthUser.loggedIn, orgAuthUser.orgId]);
+
+  useEffect(() => {
+    if (!orgAuthUser.loggedIn || !['OWNER', 'ADMIN'].includes(orgAuthUser.membershipRole)) {
+      setTenantMembers([]);
+      setTenantInvitations([]);
+      return;
+    }
+
+    let cancelled = false;
+    setTenantAccessLoading(true);
+    setTenantAccessError('');
+    Promise.all([
+      fetch('/api/tenant/members', { credentials: 'include' }),
+      fetch('/api/tenant/invitations', { credentials: 'include' })
+    ])
+      .then(async ([membersResponse, invitationsResponse]) => {
+        const [membersResult, invitationsResult] = await Promise.all([
+          membersResponse.json().catch(() => ({})),
+          invitationsResponse.json().catch(() => ({}))
+        ]);
+        if (!membersResponse.ok) throw new Error(membersResult.error || 'Could not load organization members.');
+        if (!invitationsResponse.ok) throw new Error(invitationsResult.error || 'Could not load organization invitations.');
+        if (!cancelled) {
+          setTenantMembers(membersResult.members || []);
+          setTenantInvitations(invitationsResult.invitations || []);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) setTenantAccessError(error instanceof Error ? error.message : 'Could not load organization access.');
+      })
+      .finally(() => {
+        if (!cancelled) setTenantAccessLoading(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [orgAuthUser.loggedIn, orgAuthUser.orgId, orgAuthUser.membershipRole]);
 
   // Handler to create organization with Super Admin checks
   const handleCreateOrg = (e: React.FormEvent) => {
@@ -1005,6 +1140,35 @@ export default function App() {
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-8">
 
+        {activeTab === 'invitation-accept' && (
+          <section className="mx-auto max-w-xl rounded-3xl border border-slate-200 bg-white p-8 shadow-sm space-y-5" aria-labelledby="invitation-accept-title">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-blue-700">Organization onboarding</p>
+              <h1 id="invitation-accept-title" className="mt-2 text-2xl font-extrabold text-slate-900">Accept your invitation</h1>
+              <p className="mt-2 text-sm text-slate-600">Enter the one-time token shared by your organization administrator. Existing verified accounts can leave the name and password blank.</p>
+            </div>
+            <form onSubmit={handleAcceptTenantInvitation} className="space-y-4">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">Invitation token</label>
+                <input required value={invitationAcceptToken} onChange={(event) => setInvitationAcceptToken(event.target.value.trim())} className="w-full rounded-xl border border-slate-200 p-3 font-mono text-sm" placeholder="Paste your one-time invitation token" />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">Full name (new accounts only)</label>
+                <input value={invitationAcceptName} onChange={(event) => setInvitationAcceptName(event.target.value)} maxLength={120} className="w-full rounded-xl border border-slate-200 p-3 text-sm" placeholder="Your full name" />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">Create password (new or unverified accounts only)</label>
+                <input type="password" value={invitationAcceptPassword} onChange={(event) => setInvitationAcceptPassword(event.target.value)} minLength={12} maxLength={256} className="w-full rounded-xl border border-slate-200 p-3 text-sm" placeholder="At least 12 characters" />
+              </div>
+              {invitationAcceptError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{invitationAcceptError}</p>}
+              <button type="submit" disabled={invitationAcceptBusy} className="w-full rounded-xl bg-blue-900 p-3 text-sm font-bold text-white disabled:opacity-60">
+                {invitationAcceptBusy ? 'Accepting invitation...' : 'Accept invitation'}
+              </button>
+            </form>
+            <button type="button" onClick={() => setActiveTab('org-login')} className="w-full text-center text-xs font-bold text-slate-500 hover:text-slate-800">Back to sign in</button>
+          </section>
+        )}
+
         {activeTab === 'tenant-home' && orgAuthUser.loggedIn && (
           <section className="max-w-4xl mx-auto space-y-6 animate-fadeIn" aria-labelledby="tenant-home-title">
             <div className="rounded-3xl bg-gradient-to-r from-slate-950 via-blue-950 to-slate-900 p-8 text-white shadow-xl">
@@ -1192,6 +1356,80 @@ export default function App() {
                 </div>
               )}
             </section>
+
+            {['OWNER', 'ADMIN'].includes(orgAuthUser.membershipRole) && (
+              <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5" aria-labelledby="tenant-members-title">
+                <div>
+                  <h2 id="tenant-members-title" className="text-xl font-extrabold text-slate-900">Members and invitations</h2>
+                  <p className="mt-1 text-sm text-slate-500">Invite people to this organization. Invitation tokens are shown once and must be shared through a secure channel.</p>
+                </div>
+
+                <form onSubmit={handleCreateTenantInvitation} className="grid gap-3 rounded-xl bg-slate-50 p-4 md:grid-cols-[1fr_200px_auto]">
+                  <input type="email" required value={tenantInvitationEmail} onChange={(event) => setTenantInvitationEmail(event.target.value)} placeholder="member@example.com" className="rounded-lg border border-slate-200 bg-white p-3 text-sm" />
+                  <select value={tenantInvitationRole} onChange={(event) => setTenantInvitationRole(event.target.value)} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+                    {orgAuthUser.membershipRole === 'OWNER' && <option value="ADMIN">Organization Admin</option>}
+                    <option value="ELECTION_OFFICER">Election Officer</option>
+                    <option value="AUDITOR">Auditor</option>
+                    <option value="VOTER">Voter</option>
+                    <option value="CANDIDATE">Candidate</option>
+                  </select>
+                  <button type="submit" disabled={tenantInvitationCreating} className="rounded-lg bg-blue-900 px-4 py-3 text-xs font-bold text-white disabled:opacity-60">
+                    {tenantInvitationCreating ? 'Creating...' : 'Create invitation'}
+                  </button>
+                </form>
+
+                {tenantInvitationToken && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-2">
+                    <p className="text-xs font-bold text-amber-900">One-time invitation token — copy it now</p>
+                    <code className="block break-all rounded-lg bg-white p-3 text-xs text-slate-800">{tenantInvitationToken}</code>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button type="button" onClick={handleCopyTenantInvitation} className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white">Copy token</button>
+                      {tenantInvitationCopied && <span className="text-xs font-semibold text-emerald-700">Copied</span>}
+                      <span className="text-xs text-amber-800">The API does not send email. Share this token privately.</span>
+                    </div>
+                  </div>
+                )}
+
+                {tenantAccessError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{tenantAccessError}</p>}
+                {tenantAccessLoading ? (
+                  <p className="text-sm text-slate-500">Loading organization access...</p>
+                ) : (
+                  <div className="grid gap-5 lg:grid-cols-2">
+                    <div className="space-y-2">
+                      <h3 className="text-sm font-bold text-slate-800">Organization members ({tenantMembers.length})</h3>
+                      {tenantMembers.map((member) => (
+                        <div key={member.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 p-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-slate-800">{member.user.fullName}</p>
+                            <p className="truncate text-xs text-slate-500">{member.user.email}</p>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <p className="text-[10px] font-bold text-slate-700">{member.role}</p>
+                            <p className="text-[10px] text-slate-500">{member.status}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="space-y-2">
+                      <h3 className="text-sm font-bold text-slate-800">Invitations ({tenantInvitations.length})</h3>
+                      {tenantInvitations.map((invitation) => (
+                        <div key={invitation.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 p-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-slate-800">{invitation.email}</p>
+                            <p className="text-xs text-slate-500">{invitation.role} · expires {new Date(invitation.expiresAt).toLocaleDateString()}</p>
+                            <p className="text-[10px] font-bold text-slate-500">{invitation.status}</p>
+                          </div>
+                          {invitation.status === 'PENDING' && (
+                            <button type="button" onClick={() => handleRevokeTenantInvitation(invitation.id)} className="shrink-0 rounded-lg border border-red-200 px-3 py-2 text-[10px] font-bold text-red-700">Revoke</button>
+                          )}
+                        </div>
+                      ))}
+                      {tenantInvitations.length === 0 && <p className="rounded-lg border border-dashed border-slate-200 p-4 text-xs text-slate-500">No invitations yet.</p>}
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
 
             <div className="flex justify-end">
               <button onClick={handleOrgLogout} className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white hover:bg-slate-700">Sign out securely</button>
@@ -2711,6 +2949,12 @@ export default function App() {
                 </div>
               </form>
 
+              {invitationAcceptMessage && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{invitationAcceptMessage}</p>}
+              <div className="text-center">
+                <button type="button" onClick={() => setActiveTab('invitation-accept')} className="text-xs font-bold text-blue-700 hover:underline">
+                  Have an organization invitation? Accept it
+                </button>
+              </div>
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-[11px] text-slate-500 space-y-1">
                 <p className="font-bold text-slate-700">Security Note:</p>
                 <p>Sign-in uses a server-managed HttpOnly session cookie. Organization access is checked against an active database membership; client-selected roles are never trusted.</p>

@@ -35,6 +35,13 @@ enum MembershipStatus {
   SUSPENDED
 }
 
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
 enum ElectionStatus {
   DRAFT
   SCHEDULED
@@ -87,6 +94,7 @@ model Organization {
   elections   Election[]
   auditLogs   AuditLog[]
   subscription Subscription?
+  invitations Invitation[]
 }
 
 model User {
@@ -107,6 +115,8 @@ model User {
   eligibilities   VoterEligibility[]
   participations  VoterParticipation[]
   auditLogs       AuditLog[]
+  sentInvitations Invitation[] @relation("InvitationSender")
+  acceptedInvitations Invitation[] @relation("InvitationAccepter")
 }
 
 model Membership {
@@ -282,4 +292,29 @@ model Subscription {
   updatedAt      DateTime           @updatedAt
 
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model Invitation {
+  id             String           @id @default(cuid())
+  organizationId String
+  email          String
+  role           MembershipRole
+  status         InvitationStatus @default(PENDING)
+  tokenHash      String           @unique
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  revokedAt      DateTime?
+  invitedById    String
+  acceptedById   String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy    User         @relation("InvitationSender", fields: [invitedById], references: [id], onDelete: Restrict)
+  acceptedBy   User?        @relation("InvitationAccepter", fields: [acceptedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, status, expiresAt])
+  @@index([email, status])
+  @@index([invitedById])
+  @@index([acceptedById])
 }
