@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import express from "express";
 import test from "node:test";
-import { PrismaClient } from "@prisma/client";
 import { authRouter } from "../src/server/auth";
+import { prisma } from "../src/server/db";
 import { hashPassword } from "../src/server/password";
 
 test("database-backed login is tenant-scoped, rejects cross-tenant access and revokes sessions", {
   skip: !process.env.DATABASE_URL,
 }, async () => {
-  const prisma = new PrismaClient();
   const suffix = randomUUID().replaceAll("-", "").slice(0, 16);
   const slug = `test-${suffix}`;
   const outsiderSlug = `other-${suffix}`;
