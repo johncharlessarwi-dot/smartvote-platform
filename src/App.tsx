@@ -3041,6 +3041,59 @@ export default function App() {
               </form>
 
               {invitationAcceptMessage && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{invitationAcceptMessage}</p>}
+              {emailVerificationNotice && <p role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">{emailVerificationNotice}</p>}
+
+              {showOrgSignup && (
+                <form onSubmit={handleOrganizationSignup} className="space-y-3 border-t border-slate-200 pt-5 text-xs">
+                  <div>
+                    <h3 className="text-lg font-extrabold text-slate-900">Create an organization workspace</h3>
+                    <p className="mt-1 text-slate-500">Register a university, company, NGO or other organization. The owner must verify their email before signing in.</p>
+                  </div>
+                  <div>
+                    <label htmlFor="signup-org-name" className="mb-1 block font-bold text-slate-700">Organization name</label>
+                    <input id="signup-org-name" required minLength={2} maxLength={120} value={orgSignupName} onChange={(e) => setOrgSignupName(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3" />
+                  </div>
+                  <div>
+                    <label htmlFor="signup-org-slug" className="mb-1 block font-bold text-slate-700">Workspace slug</label>
+                    <input id="signup-org-slug" required pattern="[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?" value={orgSignupSlug} onChange={(e) => setOrgSignupSlug(e.target.value.toLowerCase())} placeholder="example-university" className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3" />
+                  </div>
+                  <div>
+                    <label htmlFor="signup-org-type" className="mb-1 block font-bold text-slate-700">Organization type</label>
+                    <select id="signup-org-type" value={orgSignupType} onChange={(e) => setOrgSignupType(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <option value="UNIVERSITY">University / College</option>
+                      <option value="COMPANY">Company</option>
+                      <option value="NGO">NGO</option>
+                      <option value="OTHER">Other organization</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="signup-owner-name" className="mb-1 block font-bold text-slate-700">Organization owner full name</label>
+                    <input id="signup-owner-name" required minLength={2} maxLength={120} autoComplete="name" value={orgSignupOwnerName} onChange={(e) => setOrgSignupOwnerName(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3" />
+                  </div>
+                  <div>
+                    <label htmlFor="signup-owner-email" className="mb-1 block font-bold text-slate-700">Owner email address</label>
+                    <input id="signup-owner-email" type="email" required maxLength={254} autoComplete="email" value={orgSignupEmail} onChange={(e) => setOrgSignupEmail(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3" />
+                  </div>
+                  <div>
+                    <label htmlFor="signup-owner-password" className="mb-1 block font-bold text-slate-700">Password (12–256 characters)</label>
+                    <input id="signup-owner-password" type="password" required minLength={12} maxLength={256} autoComplete="new-password" value={orgSignupPassword} onChange={(e) => setOrgSignupPassword(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3" />
+                  </div>
+                  <div>
+                    <label htmlFor="signup-owner-password-confirm" className="mb-1 block font-bold text-slate-700">Confirm password</label>
+                    <input id="signup-owner-password-confirm" type="password" required minLength={12} maxLength={256} autoComplete="new-password" value={orgSignupConfirmPassword} onChange={(e) => setOrgSignupConfirmPassword(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3" />
+                  </div>
+                  {orgSignupError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-700">{orgSignupError}</p>}
+                  {orgSignupMessage && <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-800"><p role="status">{orgSignupMessage}</p><button type="button" onClick={handleResendOwnerVerification} className="font-bold underline">Resend owner verification email</button></div>}
+                  <button type="submit" disabled={orgSignupBusy} className="w-full rounded-xl bg-blue-900 py-3 font-bold text-white disabled:opacity-60">{orgSignupBusy ? 'Creating workspace...' : 'Create organization workspace'}</button>
+                  <button type="button" onClick={() => setShowOrgSignup(false)} className="w-full py-2 font-bold text-slate-600 hover:text-slate-900">Back to sign in</button>
+                </form>
+              )}
+              {!showOrgSignup && (
+                <div className="border-t border-slate-200 pt-4 text-center">
+                  <button type="button" onClick={() => setShowOrgSignup(true)} className="text-xs font-bold text-blue-700 hover:underline">Create a new organization workspace</button>
+                </div>
+              )}
+
               <div className="text-center">
                 <button type="button" onClick={() => setActiveTab('invitation-accept')} className="text-xs font-bold text-blue-700 hover:underline">
                   Have an organization invitation? Accept it
