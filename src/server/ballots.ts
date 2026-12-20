@@ -1,0 +1,272 @@
+import {
+  createHash,
+  createHmac,
+  createCipheriv,
+  randomBytes,
+} from "node:crypto";
+import { Router, type Request, type Response } from "express";
+import { prisma } from "./db";
+import { requireSession, requireTrustedOrigin, type AuthenticatedRequest } from "./auth";
+
+const router = Router();
+router.use((_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
+
+function bodyRecord(body: unknown): Record<string, unknown> | null {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
+  return body as Record<string, unknown>;
+}
+
+function routeParam(req: Request, key: string): string {
+  const value = req.params[key];
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value[0] ?? "";
+  return "";
+}
+
+function auth(req: AuthenticatedRequest) {
+  return req.authContext!;
+}
+
+function sha256(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function ballotKeys(): { encryption: Buffer; integrity: Buffer } | null {
+  const encryption = process.env.BALLOT_ENCRYPTION_KEY?.trim() ?? "";
+  const integrity = process.env.BALLOT_INTEGRITY_KEY?.trim() ?? "";
+  if (!/^[a-fA-F0-9]{64}$/.test(encryption) || !/^[a-fA-F0-9]{64}$/.test(integrity)) return null;
+  const encryptionKey = Buffer.from(encryption, "hex");
+  const integrityKey = Buffer.from(integrity, "hex");
+  if (encryptionKey.equals(integrityKey)) return null;
+  return { encryption: encryptionKey, integrity: integrityKey };
+}
+
+function encryptBallot(payload: unknown): { encryptedPayload: string; integrityDigest: string } | null {
+  const keys = ballotKeys();
+  if (!keys) return null;
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", keys.encryption, iv);
+  const plaintext = Buffer.from(JSON.stringify(payload), "utf8");
+  const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  const encryptedPayload = ["v1", iv.toString("base64url"), tag.toString("base64url"), ciphertext.toString("base64url")].join(".");
+  const integrityDigest = createHmac("sha256", keys.integrity).update(encryptedPayload).digest("hex");
+  return { encryptedPayload, integrityDigest };
+}
+
+async function consumeBallotAttempt(userId: string, electionId: string, ip: string): Promise<boolean> {
+  const keyHash = sha256("ballot:" + userId + ":" + electionId + ":" + ip);
+  const resetAt = new Date(Date.now() + 15 * 60 * 1000);
+  const sql = [
+    'INSERT INTO "RateLimitBucket" ("keyHash", "count", "resetAt", "updatedAt")',
+    'VALUES ($1, 1, $2, NOW())',
+    'ON CONFLICT ("keyHash") DO UPDATE SET',
+    '"count" = CASE WHEN "RateLimitBucket"."resetAt" <= NOW() THEN 1 ELSE "RateLimitBucket"."count" + 1 END,',
+    '"resetAt" = CASE WHEN "RateLimitBucket"."resetAt" <= NOW() THEN EXCLUDED."resetAt" ELSE "RateLimitBucket"."resetAt" END,',
+    '"updatedAt" = NOW() RETURNING "count"',
+  ].join(" ");
+  const rows = await prisma.$queryRawUnsafe<Array<{ count: number }>>(sql, keyHash, resetAt);
+  return (rows[0]?.count ?? 11) <= 10;
+}
+
+function uniqueConstraint(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
+}
+
+router.get(
+  "/tenant/elections/:electionId/ballot-status",
+  requireSession,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const context = auth(req);
+    const electionId = routeParam(req, "electionId");
+    try {
+      const election = await prisma.election.findFirst({
+        where: { id: electionId, organizationId: context.activeOrganizationId },
+        select: { id: true, status: true, startsAt: true, endsAt: true },
+      });
+      if (!election) {
+        res.status(404).json({ error: "Election not found in the active organization." });
+        return;
+      }
+      const [eligibility, participation] = await Promise.all([
+        prisma.voterEligibility.findUnique({
+          where: { electionId_userId: { electionId, userId: context.userId } },
+          select: { status: true },
+        }),
+        prisma.voterParticipation.findUnique({
+          where: { electionId_userId: { electionId, userId: context.userId } },
+          select: { participatedAt: true },
+        }),
+      ]);
+      const now = Date.now();
+      const withinWindow = Boolean(
+        election.startsAt && election.endsAt &&
+        election.startsAt.getTime() <= now &&
+        election.endsAt.getTime() > now,
+      );
+      res.json({
+        eligible: eligibility?.status === "ELIGIBLE",
+        hasVoted: Boolean(participation),
+        participatedAt: participation?.participatedAt ?? null,
+        canVote: eligibility?.status === "ELIGIBLE" && !participation && election.status === "ACTIVE" && withinWindow,
+      });
+    } catch {
+      res.status(503).json({ error: "Ballot status is temporarily unavailable." });
+    }
+  },
+);
+
+router.post(
+  "/tenant/elections/:electionId/ballots",
+  requireTrustedOrigin,
+  requireSession,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const context = auth(req);
+    const electionId = routeParam(req, "electionId");
+    const body = bodyRecord(req.body);
+    if (!body || !Array.isArray(body.selections) || body.selections.length < 1 || body.selections.length > 100) {
+      res.status(400).json({ error: "Provide one candidate selection for every election position." });
+      return;
+    }
+    const selections: Array<{ positionId: string; candidateId: string }> = [];
+    for (const value of body.selections) {
+      const item = bodyRecord(value);
+      if (
+        !item ||
+        typeof item.positionId !== "string" || item.positionId.length < 1 || item.positionId.length > 128 ||
+        typeof item.candidateId !== "string" || item.candidateId.length < 1 || item.candidateId.length > 128
+      ) {
+        res.status(400).json({ error: "Every selection must contain a valid positionId and candidateId." });
+        return;
+      }
+      selections.push({ positionId: item.positionId, candidateId: item.candidateId });
+    }
+    if (new Set(selections.map((item) => item.positionId)).size !== selections.length) {
+      res.status(400).json({ error: "Only one candidate may be selected for each position." });
+      return;
+    }
+
+    const encrypted = encryptBallot({ version: 1, selections });
+    if (!encrypted) {
+      res.status(503).json({ error: "Ballot encryption is not configured. Contact the election administrator." });
+      return;
+    }
+
+    try {
+      if (!(await consumeBallotAttempt(context.userId, electionId, req.ip ?? "unknown"))) {
+        res.status(429).json({ error: "Too many ballot submission attempts. Try again later." });
+        return;
+      }
+
+      const receipt = randomBytes(32).toString("base64url");
+      const receiptHash = sha256(receipt);
+      const now = new Date();
+
+      await prisma.$transaction(async (transaction) => {
+        const election = await transaction.election.findFirst({
+          where: { id: electionId, organizationId: context.activeOrganizationId },
+          select: { id: true, status: true, startsAt: true, endsAt: true },
+        });
+        if (!election) throw new Error("ELECTION_NOT_FOUND");
+        if (!election.startsAt || !election.endsAt || election.startsAt > now || election.endsAt <= now) {
+          throw new Error("ELECTION_CLOSED");
+        }
+        if (election.status === "SCHEDULED") {
+          await transaction.election.updateMany({
+            where: { id: election.id, status: "SCHEDULED", startsAt: { lte: now }, endsAt: { gt: now } },
+            data: { status: "ACTIVE" },
+          });
+        }
+        const activeElection = await transaction.election.findFirst({
+          where: { id: election.id, status: "ACTIVE" },
+          select: { id: true },
+        });
+        if (!activeElection) throw new Error("ELECTION_NOT_ACTIVE");
+
+        const membership = await transaction.membership.findFirst({
+          where: {
+            userId: context.userId,
+            organizationId: context.activeOrganizationId,
+            status: "ACTIVE",
+            role: { in: ["VOTER", "CANDIDATE"] },
+          },
+          select: { id: true },
+        });
+        if (!membership) throw new Error("MEMBERSHIP_REQUIRED");
+
+        const eligibility = await transaction.voterEligibility.findUnique({
+          where: { electionId_userId: { electionId, userId: context.userId } },
+          select: { status: true },
+        });
+        if (eligibility?.status !== "ELIGIBLE") throw new Error("NOT_ELIGIBLE");
+
+        const positions = await transaction.position.findMany({
+          where: { electionId },
+          select: { id: true },
+        });
+        if (positions.length === 0 || positions.length !== selections.length) throw new Error("INVALID_BALLOT");
+        const positionIds = new Set(positions.map((position) => position.id));
+        if (selections.some((selection) => !positionIds.has(selection.positionId))) throw new Error("INVALID_BALLOT");
+
+        const approvedCandidates = await transaction.candidate.findMany({
+          where: {
+            id: { in: selections.map((selection) => selection.candidateId) },
+            status: "APPROVED",
+            positionId: { in: selections.map((selection) => selection.positionId) },
+            position: { is: { electionId } },
+          },
+          select: { id: true, positionId: true },
+        });
+        const candidateByPosition = new Map(approvedCandidates.map((candidate) => [candidate.positionId, candidate.id]));
+        if (
+          approvedCandidates.length !== selections.length ||
+          selections.some((selection) => candidateByPosition.get(selection.positionId) !== selection.candidateId)
+        ) {
+          throw new Error("INVALID_CANDIDATE_SELECTION");
+        }
+
+        await transaction.voterParticipation.create({
+          data: { electionId, userId: context.userId, receiptHash },
+        });
+        await transaction.ballot.create({
+          data: {
+            electionId,
+            encryptedPayload: encrypted.encryptedPayload,
+            integrityDigest: encrypted.integrityDigest,
+          },
+        });
+      });
+
+      res.status(201).json({
+        receipt,
+        message: "Your encrypted ballot was accepted. Keep this receipt to confirm submission; it cannot reveal your selections.",
+      });
+    } catch (error) {
+      if (uniqueConstraint(error)) {
+        res.status(409).json({ error: "A ballot has already been submitted for this election." });
+        return;
+      }
+      const code = error instanceof Error ? error.message : "";
+      const responses: Record<string, [number, string]> = {
+        ELECTION_NOT_FOUND: [404, "Election not found in the active organization."],
+        ELECTION_CLOSED: [409, "This election is outside its voting window."],
+        ELECTION_NOT_ACTIVE: [409, "This election is not currently accepting ballots."],
+        MEMBERSHIP_REQUIRED: [403, "An active voter or candidate membership is required."],
+        NOT_ELIGIBLE: [403, "You are not eligible to vote in this election."],
+        INVALID_BALLOT: [400, "Choose exactly one candidate for every position in this election."],
+        INVALID_CANDIDATE_SELECTION: [400, "One or more selected candidates are not approved for the selected positions."],
+      };
+      const response = responses[code];
+      if (response) {
+        res.status(response[0]).json({ error: response[1] });
+        return;
+      }
+      res.status(503).json({ error: "Your ballot could not be submitted. Please retry." });
+    }
+  },
+);
+
+export { router as ballotRouter };
