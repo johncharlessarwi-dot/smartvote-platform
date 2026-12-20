@@ -396,7 +396,7 @@ router.post(
           POSITIONS_INCOMPLETE: [409, "Every election must have at least one position and each position must have an approved candidate."],
           NO_ELIGIBLE_VOTERS: [409, "Import at least one eligible voter before launching the election."],
         };
-        const response = responses[result.error];
+        const response = responses[result.error as keyof typeof responses];
         res.status(response[0]).json({ error: response[1] });
         return;
       }
