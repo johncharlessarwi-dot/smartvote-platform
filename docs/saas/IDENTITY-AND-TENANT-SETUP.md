@@ -45,6 +45,8 @@ The bootstrap command refuses to run if the database already contains an organiz
 - `POST /api/auth/logout`: revokes the current session and clears the cookie.
 - `GET /api/auth/me`: returns the authenticated account and active memberships.
 - `POST /api/tenant/context`: requires a same-origin request and `x-organization-slug`; switches the active tenant only after verifying an active membership.
+- `GET /api/tenant/organization`: returns the active tenant's organization profile only.
+- `PATCH /api/tenant/organization`: OWNER and ADMIN only; updates the organization name, official contact email and optional HTTPS logo URL. Tenant slug, type and lifecycle status are read-only. Every update is recorded in the organization audit log.
 - `GET /api/tenant/elections`: lists election records for the session's active organization only.
 - `POST /api/tenant/elections`: creates a DRAFT election for OWNER, ADMIN or ELECTION_OFFICER memberships.
 - `GET /api/tenant/elections/:id` and `PATCH /api/tenant/elections/:id`: retrieve and update only elections belonging to the active organization; only DRAFT records can be edited.
@@ -57,7 +59,7 @@ State-changing authentication requests require a same-origin `Origin` header. Se
 This is the identity and tenant foundation, not the completed SaaS product.
 
 - Organization self-service registration, one-time email verification and invitations are implemented. Password reset and MFA are not yet implemented. The bootstrap owner is marked verified because the operator provisions that identity out of band.
-- Tenant-scoped member management and invitations are implemented. Organization profile/branding settings, clubs, audit reporting and subscription billing are not complete. Draft election/position management, voter eligibility import for existing VOTER members, candidate applications and candidate review are implemented. Election scheduling/activation is not.
+- Tenant-scoped member management, invitations and basic organization profile settings are implemented. Logo upload/storage, clubs, advanced audit reporting and subscription billing are not complete. Draft election/position management, voter eligibility import for existing VOTER members, candidate applications and candidate review are implemented. Election scheduling/activation is not.
 - Legacy demo APIs outside identity, tenant context and draft election/position management return `503 MODULE_NOT_READY` outside explicit development mode. Do not remove the production allowlist guard until each module has server-side authorization and integration tests.
 - The browser tenant landing page shows only verified account/organization context. It does not represent live election data.
 - The schema deliberately separates voter participation from ballot contents. This separation alone does **not** prove ballot anonymity: timestamps, operational logs, encryption-key custody, administrator access and correlation risks still require a formal threat model and independent cryptographic review.
