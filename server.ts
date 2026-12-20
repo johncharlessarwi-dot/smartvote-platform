@@ -5,6 +5,7 @@ import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import { parseAiChatInput } from "./src/ai-input";
 import { authRouter } from "./src/server/auth";
+import { electionRouter } from "./src/server/elections";
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -106,6 +107,7 @@ app.get("/api/architecture", (req, res) => {
 
 // Real identity/session endpoints are mounted before legacy prototype routes.
 app.use("/api", authRouter);
+app.use("/api", electionRouter);
 
 // Legacy mock APIs are intentionally unavailable in production. Only endpoints
 // backed by the database-backed identity foundation are exposed until each
@@ -118,7 +120,8 @@ const productionApiAllowlist = new Set([
   "/tenant/context",
 ]);
 app.use("/api", (req, res, next) => {
-  if (process.env.NODE_ENV !== "development" && !productionApiAllowlist.has(req.path)) {
+  const isTenantElectionApi = req.path === "/tenant/elections" || req.path.startsWith("/tenant/elections/");
+  if (process.env.NODE_ENV !== "development" && !productionApiAllowlist.has(req.path) && !isTenantElectionApi) {
     res.status(503).json({
       error: "This API module is not production-enabled yet.",
       code: "MODULE_NOT_READY",
