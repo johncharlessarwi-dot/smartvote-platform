@@ -161,6 +161,47 @@ test("launched elections accept one encrypted ballot from an eligible tenant vot
     const statusBody = await statusAfter.json() as { hasVoted: boolean; canVote: boolean };
     assert.equal(statusBody.hasVoted, true);
     assert.equal(statusBody.canVote, false);
+
+    const earlyResults = await fetch(`${origin}/api/tenant/elections/${election.id}/results`, {
+      headers: { Cookie: ownerCookie },
+    });
+    assert.equal(earlyResults.status, 409);
+
+    await prisma.election.update({
+      where: { id: election.id },
+      data: { endsAt: new Date(Date.now() - 1_000) },
+    });
+    const resultsResponse = await fetch(`${origin}/api/tenant/elections/${election.id}/results`, {
+      headers: { Cookie: ownerCookie },
+    });
+    assert.equal(resultsResponse.status, 200);
+    const resultsBody = await resultsResponse.json() as {
+      totalBallots: number;
+      integrityVerified: boolean;
+      results: Array<{ totalVotes: number; candidates: Array<{ candidateId: string; votes: number; percentage: number }> }>;
+    };
+    assert.equal(resultsBody.integrityVerified, true);
+    assert.equal(resultsBody.totalBallots, 1);
+    assert.equal(resultsBody.results[0]?.totalVotes, 1);
+    assert.deepEqual(resultsBody.results[0]?.candidates[0], {
+      candidateId: candidate.id,
+      candidateName: "Approved Candidate",
+      votes: 1,
+      percentage: 100,
+    });
+
+    await prisma.ballot.updateMany({
+      where: { electionId: election.id },
+      data: { integrityDigest: "0".repeat(64) },
+    });
+    const tamperedResults = await fetch(`${origin}/api/tenant/elections/${election.id}/results`, {
+      headers: { Cookie: ownerCookie },
+    });
+    assert.equal(tamperedResults.status, 503);
+    const integrityEvent = await prisma.auditLog.findFirst({
+      where: { organizationId, targetId: election.id, action: "ELECTION_BALLOT_INTEGRITY_FAILURE" },
+    });
+    assert.ok(integrityEvent);
   } finally {
     if (previous.appOrigin === undefined) delete process.env.APP_ORIGIN;
     else process.env.APP_ORIGIN = previous.appOrigin;

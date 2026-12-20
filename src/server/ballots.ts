@@ -8,7 +8,7 @@ import {
 } from "node:crypto";
 import { Router, type Request, type Response } from "express";
 import { prisma } from "./db";
-import { requireSession, requireTrustedOrigin, type AuthenticatedRequest } from "./auth";
+import { requireSession, requireTenantRole, requireTrustedOrigin, type AuthenticatedRequest } from "./auth";
 
 const router = Router();
 router.use((_req, res, next) => {
@@ -322,6 +322,168 @@ router.post(
         return;
       }
       res.status(503).json({ error: "Your ballot could not be submitted. Please retry." });
+    }
+  },
+);
+
+
+router.get(
+  "/tenant/elections/:electionId/results",
+  requireSession,
+  requireTenantRole("OWNER", "ADMIN", "ELECTION_OFFICER", "AUDITOR"),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const context = auth(req);
+    const electionId = routeParam(req, "electionId");
+    try {
+      await synchronizeElectionStatus(electionId, context.activeOrganizationId);
+      const election = await prisma.election.findFirst({
+        where: { id: electionId, organizationId: context.activeOrganizationId },
+        select: { id: true, title: true, status: true, endsAt: true },
+      });
+      if (!election) {
+        res.status(404).json({ error: "Election not found in the active organization." });
+        return;
+      }
+      if (election.status !== "COMPLETED") {
+        res.status(409).json({ error: "Verified results are available only after the election has completed." });
+        return;
+      }
+
+      const [ballots, participationCount, positions] = await Promise.all([
+        prisma.ballot.findMany({
+          where: { electionId },
+          select: { encryptedPayload: true, integrityDigest: true },
+        }),
+        prisma.voterParticipation.count({ where: { electionId } }),
+        prisma.position.findMany({
+          where: { electionId },
+          orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            name: true,
+            candidates: {
+              where: { status: "APPROVED" },
+              orderBy: { createdAt: "asc" },
+              select: { id: true, user: { select: { fullName: true } } },
+            },
+          },
+        }),
+      ]);
+
+      const failIntegrity = async (reason: string) => {
+        await prisma.auditLog.create({
+          data: {
+            organizationId: context.activeOrganizationId,
+            userId: context.userId,
+            action: "ELECTION_BALLOT_INTEGRITY_FAILURE",
+            targetType: "Election",
+            targetId: electionId,
+            metadata: { reason, ballotCount: ballots.length, participationCount },
+          },
+        });
+        res.status(503).json({ error: "Results are unavailable because ballot integrity could not be verified. Contact the election administrator." });
+      };
+
+      if (ballots.length !== participationCount || positions.length === 0) {
+        await failIntegrity("BALLOT_PARTICIPATION_COUNT_MISMATCH");
+        return;
+      }
+
+      const candidatePosition = new Map<string, string>();
+      const candidateNames = new Map<string, string>();
+      const voteCounts = new Map<string, Map<string, number>>();
+      for (const position of positions) {
+        const positionCounts = new Map<string, number>();
+        for (const candidate of position.candidates) {
+          candidatePosition.set(candidate.id, position.id);
+          candidateNames.set(candidate.id, candidate.user.fullName);
+          positionCounts.set(candidate.id, 0);
+        }
+        voteCounts.set(position.id, positionCounts);
+      }
+
+      for (const ballot of ballots) {
+        const decoded = decryptBallot(electionId, ballot.encryptedPayload, ballot.integrityDigest);
+        if (
+          !decoded ||
+          typeof decoded !== "object" ||
+          !("version" in decoded) ||
+          decoded.version !== 1 ||
+          !("selections" in decoded) ||
+          !Array.isArray(decoded.selections) ||
+          decoded.selections.length !== positions.length
+        ) {
+          await failIntegrity("INVALID_OR_TAMPERED_BALLOT");
+          return;
+        }
+
+        const seenPositions = new Set<string>();
+        for (const rawSelection of decoded.selections) {
+          if (
+            typeof rawSelection !== "object" ||
+            rawSelection === null ||
+            !("positionId" in rawSelection) ||
+            !("candidateId" in rawSelection) ||
+            typeof rawSelection.positionId !== "string" ||
+            typeof rawSelection.candidateId !== "string" ||
+            seenPositions.has(rawSelection.positionId) ||
+            candidatePosition.get(rawSelection.candidateId) !== rawSelection.positionId
+          ) {
+            await failIntegrity("INVALID_BALLOT_SELECTION");
+            return;
+          }
+          seenPositions.add(rawSelection.positionId);
+          const positionCounts = voteCounts.get(rawSelection.positionId);
+          if (!positionCounts || !positionCounts.has(rawSelection.candidateId)) {
+            await failIntegrity("UNKNOWN_BALLOT_SELECTION");
+            return;
+          }
+          positionCounts.set(rawSelection.candidateId, positionCounts.get(rawSelection.candidateId)! + 1);
+        }
+        if (seenPositions.size !== positions.length) {
+          await failIntegrity("INCOMPLETE_BALLOT");
+          return;
+        }
+      }
+
+      const results = positions.map((position) => {
+        const counts = voteCounts.get(position.id)!;
+        return {
+          positionId: position.id,
+          positionName: position.name,
+          totalVotes: ballots.length,
+          candidates: position.candidates
+            .map((candidate) => ({
+              candidateId: candidate.id,
+              candidateName: candidateNames.get(candidate.id)!,
+              votes: counts.get(candidate.id) ?? 0,
+              percentage: ballots.length === 0
+                ? 0
+                : Number((((counts.get(candidate.id) ?? 0) / ballots.length) * 100).toFixed(2)),
+            }))
+            .sort((left, right) => right.votes - left.votes || left.candidateName.localeCompare(right.candidateName)),
+        };
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          organizationId: context.activeOrganizationId,
+          userId: context.userId,
+          action: "ELECTION_RESULTS_VIEWED",
+          targetType: "Election",
+          targetId: electionId,
+          metadata: { totalBallots: ballots.length, positionCount: positions.length },
+        },
+      });
+
+      res.json({
+        election: { id: election.id, title: election.title, status: election.status, endsAt: election.endsAt },
+        totalBallots: ballots.length,
+        results,
+        integrityVerified: true,
+      });
+    } catch {
+      res.status(503).json({ error: "Election results are temporarily unavailable." });
     }
   },
 );
