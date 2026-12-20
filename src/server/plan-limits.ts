@@ -1,6 +1,10 @@
 import type { Prisma } from "@prisma/client";
 import { PLAN_LIMITS, PLAN_LIMIT_LABELS, type PlanLimitName } from "../config/plans";
 type Tx = Prisma.TransactionClient;
+export function wouldExceedPlanLimit(limitName: PlanLimitName, currentUsage: number, additionalUsage = 1): boolean {
+ const maximum = PLAN_LIMITS.FREE[limitName];
+ return maximum !== null && currentUsage + additionalUsage > maximum;
+}
 export function planLimitResponse(limitName: PlanLimitName, currentUsage: number, maxAllowed: number) {
  return { code: "PLAN_LIMIT_EXCEEDED" as const, error: "Your FREE plan limit has been reached.", limitName, limit: PLAN_LIMIT_LABELS[limitName], currentUsage, maxAllowed, message: "Contact us to increase your limits" };
 }
