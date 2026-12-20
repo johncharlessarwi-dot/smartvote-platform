@@ -16,6 +16,8 @@ Copy `.env.example` to `.env` for local development and configure:
 
 - `DATABASE_URL`: PostgreSQL connection string.
 - `APP_ORIGIN`: exact browser origin, including scheme and port.
+- `APP_URL`: public application URL used in email verification links.
+- `RESEND_API_KEY` and `EMAIL_FROM`: verified Resend transactional email credentials/sender.
 - `NODE_ENV`: use `production` only behind HTTPS.
 
 Never commit actual credentials or paste them into source files.
@@ -28,7 +30,14 @@ Never commit actual credentials or paste them into source files.
 4. Remove every `BOOTSTRAP_*` variable immediately.
 5. Sign in using the organization slug, admin email and bootstrap password.
 
-The bootstrap command refuses to run if the database already contains an organization. It creates one organization, its verified OWNER membership and a FREE trial subscription. It does not create public registration or invite links.
+The bootstrap command refuses to run if the database already contains an organization. It creates one organization, its verified OWNER membership and a FREE trial subscription. For subsequent organizations, use the public self-service registration flow described below.
+
+## Organization self-service onboarding
+
+- `POST /api/organizations/register`: creates an organization, an unverified OWNER account, membership and FREE trial subscription. It sends a one-time email verification link through Resend. The endpoint is same-origin protected and rate-limited.
+- `POST /api/auth/verify-email`: consumes the one-time verification token, marks the owner email as verified and writes an audit event.
+- `POST /api/auth/verification/resend`: requests a new verification link. The response does not disclose whether an account exists.
+- Email delivery requires `APP_URL`, `RESEND_API_KEY` and `EMAIL_FROM`. No email API key is committed to the repository. Configure a verified sender domain in the deployment secret manager.
 
 ## Authentication API
 
@@ -47,8 +56,8 @@ State-changing authentication requests require a same-origin `Origin` header. Se
 
 This is the identity and tenant foundation, not the completed SaaS product.
 
-- Self-service registration, invitations, email verification delivery, password reset and MFA are not implemented. The bootstrap owner is marked verified because the operator provisions that identity out of band.
-- Tenant-scoped organization onboarding, memberships/invitations, clubs, audit reporting and subscription billing are not complete. Draft election/position management, voter eligibility import for existing VOTER members, candidate applications and candidate review are implemented. Election scheduling/activation is not.
+- Organization self-service registration, one-time email verification and invitations are implemented. Password reset and MFA are not yet implemented. The bootstrap owner is marked verified because the operator provisions that identity out of band.
+- Tenant-scoped member management and invitations are implemented. Organization profile/branding settings, clubs, audit reporting and subscription billing are not complete. Draft election/position management, voter eligibility import for existing VOTER members, candidate applications and candidate review are implemented. Election scheduling/activation is not.
 - Legacy demo APIs outside identity, tenant context and draft election/position management return `503 MODULE_NOT_READY` outside explicit development mode. Do not remove the production allowlist guard until each module has server-side authorization and integration tests.
 - The browser tenant landing page shows only verified account/organization context. It does not represent live election data.
 - The schema deliberately separates voter participation from ballot contents. This separation alone does **not** prove ballot anonymity: timestamps, operational logs, encryption-key custody, administrator access and correlation risks still require a formal threat model and independent cryptographic review.
