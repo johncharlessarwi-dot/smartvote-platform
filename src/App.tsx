@@ -783,6 +783,7 @@ export default function App() {
     if (resetToken) {
       setPendingPasswordResetToken(resetToken);
       setShowPasswordReset(true);
+      setShowOrgSignup(false);
       setActiveTab('org-login');
     }
   }, []);
@@ -3269,6 +3270,7 @@ export default function App() {
                   </div>
                   {passwordResetError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-700">{passwordResetError}</p>}
                   <button type="submit" disabled={passwordResetConfirmBusy} className="w-full rounded-xl bg-blue-900 py-3 font-bold text-white disabled:opacity-60">{passwordResetConfirmBusy ? 'Updating password...' : 'Update password'}</button>
+                  <button type="button" onClick={() => { setPendingPasswordResetToken(''); setShowPasswordReset(true); setPasswordResetError(''); }} className="w-full py-2 font-bold text-slate-600">Request a new reset link</button>
                 </form>
               )}
 
