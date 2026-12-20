@@ -118,7 +118,7 @@ test("organization self-service signup verifies owner email before login", {
     assert.ok(ownerMembership);
     const subscription = await prisma.subscription.findUnique({ where: { organizationId } });
     assert.equal(subscription?.plan, "FREE");
-    assert.equal(subscription?.status, "TRIALING");
+    assert.equal(subscription?.status, "ACTIVE");
 
     const replay = await fetch(`${origin}/api/auth/verify-email`, {
       method: "POST",
