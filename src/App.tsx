@@ -72,6 +72,7 @@ export default function App() {
   const [orgSignupBusy, setOrgSignupBusy] = useState(false);
   const [orgSignupError, setOrgSignupError] = useState('');
   const [orgSignupMessage, setOrgSignupMessage] = useState('');
+  const [showVerificationResend, setShowVerificationResend] = useState(false);
   const [emailVerificationNotice, setEmailVerificationNotice] = useState('');
   const [pendingEmailVerificationToken, setPendingEmailVerificationToken] = useState('');
   const [tenantElections, setTenantElections] = useState<any[]>([]);
@@ -182,8 +183,12 @@ export default function App() {
         })
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || 'Organization registration could not be completed.');
+      if (!response.ok) {
+        if (result.code === 'VERIFICATION_DELIVERY_FAILED') setShowVerificationResend(true);
+        throw new Error(result.error || 'Organization registration could not be completed.');
+      }
       setOrgSignupMessage(result.message || 'Organization created. Check your email to verify the owner account.');
+      setShowVerificationResend(true);
       setOrgLoginEmail(orgSignupEmail);
       setOrgLoginOrganizationSlug(orgSignupSlug);
       setOrgSignupPassword('');
@@ -3094,7 +3099,8 @@ export default function App() {
                     <input id="signup-owner-password-confirm" type="password" required minLength={12} maxLength={256} autoComplete="new-password" value={orgSignupConfirmPassword} onChange={(e) => setOrgSignupConfirmPassword(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3" />
                   </div>
                   {orgSignupError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-700">{orgSignupError}</p>}
-                  {orgSignupMessage && <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-800"><p role="status">{orgSignupMessage}</p><button type="button" onClick={handleResendOwnerVerification} className="font-bold underline">Resend owner verification email</button></div>}
+                  {orgSignupMessage && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-800"><p role="status">{orgSignupMessage}</p></div>}
+                  {showVerificationResend && <button type="button" onClick={handleResendOwnerVerification} className="w-full py-2 font-bold text-blue-700 underline">Resend owner verification email</button>}
                   <button type="submit" disabled={orgSignupBusy} className="w-full rounded-xl bg-blue-900 py-3 font-bold text-white disabled:opacity-60">{orgSignupBusy ? 'Creating workspace...' : 'Create organization workspace'}</button>
                   <button type="button" onClick={() => setShowOrgSignup(false)} className="w-full py-2 font-bold text-slate-600 hover:text-slate-900">Back to sign in</button>
                 </form>
