@@ -11,9 +11,8 @@ router.use((_req, res, next) => {
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_LIMIT = 10;
-const COOKIE_NAME = process.env.NODE_ENV === "production"
-  ? "__Host-smartvote_session"
-  : "smartvote_session";
+const SECURE_COOKIE = process.env.NODE_ENV !== "development";
+const COOKIE_NAME = SECURE_COOKIE ? "__Host-smartvote_session" : "smartvote_session";
 
 type AuthenticatedRequest = Request & {
   authContext?: { userId: string; sessionId: string; activeOrganizationId: string };
@@ -41,7 +40,7 @@ function readCookie(req: Request, name: string): string | null {
 }
 
 function writeSessionCookie(res: Response, token: string, maxAgeMs: number): void {
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  const secure = SECURE_COOKIE ? "; Secure" : "";
   res.setHeader(
     "Set-Cookie",
     `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${Math.floor(maxAgeMs / 1000)}${secure}`,
@@ -64,7 +63,7 @@ function originIsTrusted(req: Request): boolean {
     const received = new URL(origin);
     const configured = process.env.APP_ORIGIN;
     if (configured) return received.origin === new URL(configured).origin;
-    if (process.env.NODE_ENV === "production") return false;
+    if (process.env.NODE_ENV !== "development") return false;
     return received.host === req.get("host");
   } catch {
     return false;
