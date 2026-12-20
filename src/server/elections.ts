@@ -311,7 +311,11 @@ router.post(
   requireTenantRole(...electionManagers),
   async (req: AuthenticatedRequest, res: Response) => {
     const body = bodyRecord(req.body);
-    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    if (!body) {
+      res.status(400).json({ error: "A valid position request body is required." });
+      return;
+    }
+    const name = typeof body.name === "string" ? body.name.trim() : "";
     if (name.length < 2 || name.length > 80) {
       res.status(400).json({ error: "Position name must contain 2–80 characters." });
       return;
