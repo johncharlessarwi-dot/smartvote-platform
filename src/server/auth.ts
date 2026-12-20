@@ -60,6 +60,7 @@ function originIsTrusted(req: Request): boolean {
     const received = new URL(origin);
     const configured = process.env.APP_ORIGIN;
     if (configured) return received.origin === new URL(configured).origin;
+    if (process.env.NODE_ENV === "production") return false;
     return received.host === req.get("host");
   } catch {
     return false;
@@ -74,7 +75,7 @@ function requireTrustedOrigin(req: Request, res: Response, next: NextFunction): 
   next();
 }
 
-async function consumeLoginAttempt(key: string): Promise<boolean> {
+async function consumeLoginAttempt(key: string, limit = LOGIN_LIMIT): Promise<boolean> {
   const keyHash = sha256(key);
   const resetAt = new Date(Date.now() + LOGIN_WINDOW_MS);
   const rows = await prisma.$queryRaw<Array<{ count: number }>>`
@@ -92,7 +93,7 @@ async function consumeLoginAttempt(key: string): Promise<boolean> {
       "updatedAt" = NOW()
     RETURNING "count"
   `;
-  return (rows[0]?.count ?? LOGIN_LIMIT + 1) <= LOGIN_LIMIT;
+  return (rows[0]?.count ?? limit + 1) <= limit;
 }
 
 async function requireSession(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
@@ -170,8 +171,11 @@ router.post("/auth/login", requireTrustedOrigin, async (req: Request, res: Respo
   }
 
   try {
-    const allowed = await consumeLoginAttempt(`${email}:${req.ip ?? "unknown"}`);
-    if (!allowed) {
+    const [emailAllowed, ipAllowed] = await Promise.all([
+      consumeLoginAttempt(`email:${email}`),
+      consumeLoginAttempt(`ip:${req.ip ?? "unknown"}`, 100),
+    ]);
+    if (!emailAllowed || !ipAllowed) {
       res.status(429).json({ error: "Too many sign-in attempts. Try again after 15 minutes." });
       return;
     }
