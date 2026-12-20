@@ -105,6 +105,14 @@ test("launched elections accept one encrypted ballot from an eligible tenant vot
     const ownerCookie = ownerLogin.headers.get("set-cookie")?.split(";")[0];
     assert.ok(ownerCookie);
 
+    const candidateEligibilityImport = await fetch(`${origin}/api/tenant/elections/${election.id}/voters/import`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: ownerCookie, Origin: origin },
+      body: JSON.stringify({ emails: [candidateEmail] }),
+    });
+    assert.equal(candidateEligibilityImport.status, 200);
+    assert.equal((await candidateEligibilityImport.json() as { importedCount: number }).importedCount, 1);
+
     const launch = await fetch(`${origin}/api/tenant/elections/${election.id}/launch`, {
       method: "POST",
       headers: { Cookie: ownerCookie, Origin: origin },
