@@ -1,0 +1,55 @@
+# SmartVote SaaS foundation: setup and operating limits
+
+## What this change implements
+
+- PostgreSQL data model for organizations, users, memberships, sessions, elections, candidates, eligibility, participation, anonymous ballot payload storage, audit records and subscriptions.
+- A one-time, operator-controlled first-tenant bootstrap command.
+- Scrypt password hashing, opaque random session tokens, SHA-256 token hashes at rest, HttpOnly/SameSite cookies and database-backed session revocation.
+- Organization sign-in based on an active database membership. The browser cannot choose its own role.
+- A tenant-context endpoint that resolves the organization slug against the signed-in user's active memberships.
+- Atomic PostgreSQL-backed sign-in throttling.
+- Production API deny-by-default behavior for legacy prototype endpoints that do not yet have persistent tenant authorization.
+
+## Required environment
+
+Copy `.env.example` to `.env` for local development and configure:
+
+- `DATABASE_URL`: PostgreSQL connection string.
+- `APP_ORIGIN`: exact browser origin, including scheme and port.
+- `NODE_ENV`: use `production` only behind HTTPS.
+
+Never commit actual credentials or paste them into source files.
+
+## First tenant bootstrap
+
+1. Provision an empty PostgreSQL database and apply migrations with `npm run db:migrate:deploy`.
+2. Set the one-time `BOOTSTRAP_ORG_*` and `BOOTSTRAP_ADMIN_*` variables in a secure runtime or local secret manager.
+3. Run `npm run bootstrap:tenant` exactly once against the empty database.
+4. Remove every `BOOTSTRAP_*` variable immediately.
+5. Sign in using the organization slug, admin email and bootstrap password.
+
+The bootstrap command refuses to run if the database already contains an organization. It creates one organization, its verified OWNER membership and a FREE trial subscription. It does not create public registration or invite links.
+
+## Authentication API
+
+- `POST /api/auth/login`: email, password and organizationSlug; sets a server-managed HttpOnly cookie.
+- `POST /api/auth/logout`: revokes the current session and clears the cookie.
+- `GET /api/auth/me`: returns the authenticated account and active memberships.
+- `GET /api/tenant/context`: requires `x-organization-slug`; returns only a membership the current account is authorized to access.
+
+State-changing authentication requests require a same-origin `Origin` header. Set `APP_ORIGIN` to the exact public origin in production. Do not enable broad CORS for these cookie-authenticated routes.
+
+## Important limitations — not yet a production election system
+
+This is the identity and tenant foundation, not the completed SaaS product.
+
+- Self-service registration, invitations, email verification delivery, password reset and MFA are not implemented. The bootstrap owner is marked verified because the operator provisions that identity out of band.
+- Tenant-scoped CRUD for organizations, clubs, elections, voters, candidates, audit reporting and subscription billing is not complete.
+- Legacy demo APIs return `503 MODULE_NOT_READY` in production. Do not remove the production allowlist guard until each module has server-side authorization and integration tests.
+- The browser tenant landing page shows only verified account/organization context. It does not represent live election data.
+- The schema deliberately separates voter participation from ballot contents. This separation alone does **not** prove ballot anonymity: timestamps, operational logs, encryption-key custody, administrator access and correlation risks still require a formal threat model and independent cryptographic review.
+- Ballot casting, live results and real elections remain disabled. Do not load real voter registers or run a real election with this release.
+
+## Before production use
+
+Complete independent security review, TLS and trusted proxy configuration, secret management, database backup/restore drills, monitoring, email verification and recovery flows, MFA for privileged users, tenant-isolation integration tests, and a documented incident response plan.
