@@ -30,14 +30,6 @@ test("FREE plan limits are enforced through the tenant APIs at and beyond every 
   let organizationId = "";
   let server: ReturnType<ReturnType<typeof express>["listen"]> | undefined;
 
-  const createUser = async (name: string, role: "OWNER" | "VOTER" | "CANDIDATE" = "VOTER") => {
-    const user = await prisma.user.create({
-      data: { fullName: name, email: email(name.toLowerCase().replace(/[^a-z0-9]/g, "")), passwordHash: "integration-test-password-hash", emailVerifiedAt: new Date() },
-    });
-    createdUserIds.push(user.id);
-    await prisma.membership.create({ data: { userId: user.id, organizationId, role, status: "ACTIVE" } });
-    return user;
-  };
   const createSession = async (userId: string) => {
     const token = randomBytes(32).toString("base64url");
     await prisma.session.create({ data: { userId, activeOrganizationId: organizationId, tokenHash: createHash("sha256").update(token).digest("hex"), expiresAt: new Date(Date.now() + 60 * 60 * 1000) } });
