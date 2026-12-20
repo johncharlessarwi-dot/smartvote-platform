@@ -7,6 +7,7 @@ import { parseAiChatInput } from "./src/ai-input";
 import { authRouter } from "./src/server/auth";
 import { electionRouter } from "./src/server/elections";
 import { voterCandidateRouter } from "./src/server/voters-candidates";
+import { ballotRouter } from "./src/server/ballots";
 import { invitationRouter } from "./src/server/invitations";
 import { onboardingRouter } from "./src/server/onboarding";
 import { organizationRouter } from "./src/server/organization";
@@ -45,7 +46,7 @@ const architectureData = {
   version: "0.2.0-prototype",
   architectureType: "Modular monolith with an incremental multi-tenant SaaS foundation",
   implementationStatus: "SAAS_FOUNDATION_IN_PROGRESS",
-  architectureNote: "The service catalog is target-state documentation. The running backend is one Express process; database-backed identity, tenant context, draft election and position APIs are currently production-allowlisted.",
+  architectureNote: "The service catalog is target-state documentation. The running backend is one Express process; database-backed identity, tenant context, election lifecycle, eligibility, nominations and encrypted ballot submission are production-allowlisted. Results tally and publication remain unimplemented.",
   services: [
     {
       id: "auth-service",
@@ -115,6 +116,7 @@ app.get("/api/architecture", (req, res) => {
 app.use("/api", authRouter);
 app.use("/api", electionRouter);
 app.use("/api", voterCandidateRouter);
+app.use("/api", ballotRouter);
 app.use("/api", invitationRouter);
 app.use("/api", onboardingRouter);
 app.use("/api", organizationRouter);
