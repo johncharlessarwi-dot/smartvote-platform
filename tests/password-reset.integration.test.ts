@@ -126,9 +126,30 @@ test("password reset is one-time, non-enumerating and revokes previous sessions"
     const html = String(capturedMail.html);
     const link = html.match(/href="([^"]+)"/)?.[1];
     assert.ok(link, "password reset email must contain a link");
-    const token = new URL(link).searchParams.get("resetPassword");
+    const firstToken = new URL(link).searchParams.get("resetPassword");
+    assert.ok(firstToken);
+    assert.equal(JSON.stringify(resetResponseBody).includes(firstToken), false);
+
+    const secondResetRequest = await fetch(`${origin}/api/auth/password-reset/request`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify({ email }),
+    });
+    assert.equal(secondResetRequest.status, 202);
+    const secondMail = mailCapture.payload as Record<string, unknown> | undefined;
+    assert.ok(secondMail);
+    const secondLink = String(secondMail.html).match(/href="([^"]+)"/)?.[1];
+    assert.ok(secondLink);
+    const token = new URL(secondLink).searchParams.get("resetPassword");
     assert.ok(token);
-    assert.equal(JSON.stringify(resetResponseBody).includes(token), false);
+    assert.notEqual(token, firstToken);
+
+    const staleToken = await fetch(`${origin}/api/auth/password-reset/confirm`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify({ token: firstToken, password: newPassword }),
+    });
+    assert.equal(staleToken.status, 404);
 
     const confirmed = await fetch(`${origin}/api/auth/password-reset/confirm`, {
       method: "POST",
