@@ -85,6 +85,7 @@ This is the identity and tenant foundation, not the completed SaaS product.
 - Scheduled elections move to `ACTIVE` when their start time is reached; active elections move to `COMPLETED` after their end time. The API synchronizes these states when election lists/details or ballot status are read.
 - `GET /api/tenant/elections/:electionId/ballot-status`: reports the authenticated member's eligibility and whether a ballot has been submitted.
 - `POST /api/tenant/elections/:electionId/ballots`: accepts one approved candidate per position, only for an active eligible voter/candidate membership and within the election time window. A unique database constraint prevents a second participation record for the same voter/election.
+- `GET /api/tenant/elections/:electionId/results`: OWNER/ADMIN/ELECTION_OFFICER/AUDITOR only, and only after completion. It decrypts and verifies every ballot, checks ballot/participation counts and returns aggregated candidate totals only; individual ballot payloads are never returned. Integrity failures are audited and suppress the entire result set.
 - Ballot selections are encrypted with AES-256-GCM. An independent HMAC key protects the encrypted payload integrity. The ballot table has no voter foreign key; voter participation and the encrypted ballot are stored separately. The API returns a random receipt once and stores only its hash.
 
 ### Ballot key configuration and privacy limitations
@@ -92,7 +93,7 @@ This is the identity and tenant foundation, not the completed SaaS product.
 - Set `BALLOT_ENCRYPTION_KEY` and `BALLOT_INTEGRITY_KEY` to two independently generated 32-byte hexadecimal keys (64 hex characters each). Example: run `openssl rand -hex 32` twice in a trusted terminal. Keep both stable and backed up in a secret manager.
 - The keys must be different. Do not commit real key values or put them in frontend code.
 - The current design separates the voter participation record from the encrypted ballot payload, but both are stored in the same database and their timestamps may be correlated. It is **not** a cryptographically unlinkable or independently audited secret-ballot protocol.
-- Do not use this implementation for legally binding, high-stakes or public elections until independent election-security experts review the threat model, ballot secrecy, key custody, tallying, verifiability, coercion resistance, operational controls and recovery procedures. Results/tally publication is a separate not-yet-completed module.
+- Do not use this implementation for legally binding, high-stakes or public elections until independent election-security experts review the threat model, ballot secrecy, key custody, tallying, verifiability, coercion resistance, operational controls and recovery procedures. The current results endpoint is a post-election aggregate tally only; it is not live results publication or an independently verifiable election protocol.
 
 ## Before production use
 
