@@ -35,7 +35,7 @@ The bootstrap command refuses to run if the database already contains an organiz
 - `POST /api/auth/login`: email, password and organizationSlug; sets a server-managed HttpOnly cookie.
 - `POST /api/auth/logout`: revokes the current session and clears the cookie.
 - `GET /api/auth/me`: returns the authenticated account and active memberships.
-- `GET /api/tenant/context`: requires `x-organization-slug`; returns only a membership the current account is authorized to access.
+- `POST /api/tenant/context`: requires a same-origin request and `x-organization-slug`; switches the active tenant only after verifying an active membership.
 
 State-changing authentication requests require a same-origin `Origin` header. Set `APP_ORIGIN` to the exact public origin in production. Do not enable broad CORS for these cookie-authenticated routes.
 
