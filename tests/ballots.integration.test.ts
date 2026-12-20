@@ -117,6 +117,18 @@ test("launched elections accept one encrypted ballot from an eligible tenant vot
     const voterCookie = voterLogin.headers.get("set-cookie")?.split(";")[0];
     assert.ok(voterCookie);
 
+    const ballotView = await fetch(`${origin}/api/tenant/elections/${election.id}/ballot`, {
+      headers: { Cookie: voterCookie },
+    });
+    assert.equal(ballotView.status, 200);
+    const ballotViewBody = await ballotView.json() as {
+      canVote: boolean;
+      positions: Array<{ id: string; candidates: Array<{ id: string; fullName: string }> }>;
+    };
+    assert.equal(ballotViewBody.canVote, true);
+    assert.equal(ballotViewBody.positions[0]?.id, position.id);
+    assert.deepEqual(ballotViewBody.positions[0]?.candidates, [{ id: candidate.id, fullName: "Approved Candidate" }]);
+
     const statusBefore = await fetch(`${origin}/api/tenant/elections/${election.id}/ballot-status`, {
       headers: { Cookie: voterCookie },
     });
@@ -161,6 +173,14 @@ test("launched elections accept one encrypted ballot from an eligible tenant vot
     const statusBody = await statusAfter.json() as { hasVoted: boolean; canVote: boolean };
     assert.equal(statusBody.hasVoted, true);
     assert.equal(statusBody.canVote, false);
+
+    const ballotAfterVote = await fetch(`${origin}/api/tenant/elections/${election.id}/ballot`, {
+      headers: { Cookie: voterCookie },
+    });
+    assert.equal(ballotAfterVote.status, 200);
+    const ballotAfterVoteBody = await ballotAfterVote.json() as { hasVoted: boolean; canVote: boolean };
+    assert.equal(ballotAfterVoteBody.hasVoted, true);
+    assert.equal(ballotAfterVoteBody.canVote, false);
 
     const earlyResults = await fetch(`${origin}/api/tenant/elections/${election.id}/results`, {
       headers: { Cookie: ownerCookie },
