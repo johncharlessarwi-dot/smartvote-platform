@@ -119,7 +119,7 @@ export function verifyTotpCode(secret: string, code: string, timestamp = Date.no
 }
 
 export function totpProvisioningUri(email: string, secret: string): string {
-  const label = encodeURIComponent(`SmartVote:${email}`);
+  const label = `SmartVote:${encodeURIComponent(email)}`;
   const query = new URLSearchParams({
     secret,
     issuer: "SmartVote",
