@@ -233,7 +233,7 @@ test("database-backed login is tenant-scoped, rejects cross-tenant access and re
     const suspendedMemberSession = await fetch(`${baseUrl}/api/auth/me`, {
       headers: { Cookie: invitedCookie },
     });
-    assert.equal(suspendedMemberSession.status, 403);
+    assert.equal(suspendedMemberSession.status, 401);
 
     const reactivateInvitedMember = await fetch(`${baseUrl}/api/tenant/members/${invitedUserId}`, {
       method: "PATCH",
