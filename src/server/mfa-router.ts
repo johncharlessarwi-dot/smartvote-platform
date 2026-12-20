@@ -7,7 +7,7 @@ import {
   type AuthenticatedRequest,
 } from "./auth";
 import {
-  decryptMfaSecret,
+  consumeTotpCodeForUser,
   encryptMfaSecret,
   generateRecoveryCodes,
   generateTotpSecret,
@@ -15,7 +15,6 @@ import {
   mfaEncryptionConfigured,
   totpProvisioningUri,
   verifyMfaCodeForUser,
-  verifyTotpCode,
 } from "./mfa";
 
 const router = Router();
@@ -112,7 +111,12 @@ router.post(
       return;
     }
     try {
-      const userId = authContext(req).userId;
+      const context = authContext(req);
+      if (!(await consumeMfaAttempt(context.userId, req.ip ?? "unknown"))) {
+        res.status(429).json({ error: "Too many MFA setup attempts. Try again after 15 minutes." });
+        return;
+      }
+      const userId = context.userId;
       const user = await prisma.user.findUnique({
         where: { id: userId },
         select: { email: true, mfaEnabled: true },
@@ -190,8 +194,7 @@ router.post(
         res.status(409).json({ error: "MFA is already enabled." });
         return;
       }
-      const secret = decryptMfaSecret(user.mfaSecretEncrypted);
-      if (!secret || !verifyTotpCode(secret, code)) {
+      if (!(await consumeTotpCodeForUser(context.userId, user.mfaSecretEncrypted, code, false))) {
         res.status(401).json({ error: "Authenticator code is invalid or expired." });
         return;
       }
