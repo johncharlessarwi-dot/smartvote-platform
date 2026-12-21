@@ -1,8 +1,12 @@
-/** Catch every nested /api/* path and dispatch it to the bundled Express application. */
-export default async function handler(req: any, res: any) {
+/** Invoke the bundled Express application in the Vercel Node.js runtime. */
+import { createRequire } from "node:module";
+
+const require = createRequire(`${process.cwd()}/api/index.js`);
+
+export default function handler(req: any, res: any) {
   try {
-    const loaded: any = await import("../dist/server.cjs");
-    const app = loaded.default?.default ?? loaded.default;
+    const loaded: any = require("../dist/server.cjs");
+    const app = loaded.default ?? loaded;
     if (typeof app !== "function") {
       throw new Error("The bundled Express application did not export a request handler.");
     }
