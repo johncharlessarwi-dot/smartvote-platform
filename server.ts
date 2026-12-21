@@ -560,7 +560,8 @@ async function startServer(): Promise<void> {
 
 // Vercel invokes the exported Express application as a serverless function.
 // Keep the local Vite/Express listener for development and standalone hosting.
-if (process.env.VERCEL === "1") {
+const isVercelRuntime = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
+if (isVercelRuntime) {
   attachProductionStatic();
 } else {
   void startServer();
