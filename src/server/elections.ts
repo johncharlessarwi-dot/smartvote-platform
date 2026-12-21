@@ -345,6 +345,8 @@ router.post(
     const electionId = requestedElectionId(req);
     try {
       const result = await prisma.$transaction(async (transaction) => {
+        // Serialize launches per organization so two different drafts cannot both pass the overlap check.
+        await transaction.$queryRaw`SELECT 1 FROM "Organization" WHERE "id" = ${organizationId(req)} FOR UPDATE`;
         await transaction.$queryRaw`SELECT 1 FROM "Election" WHERE "id" = ${electionId} FOR UPDATE`;
         const election = await transaction.election.findFirst({
           where: { id: electionId, organizationId: organizationId(req) },
