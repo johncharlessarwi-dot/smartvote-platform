@@ -1,7 +1,5 @@
 /** Invoke the shared Express application and report initialization failures safely. */
-import type { VercelRequest, VercelResponse } from "@vercel/node";
-
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(req: any, res: any) {
   try {
     const { default: app } = await import("../server");
     return app(req, res);
