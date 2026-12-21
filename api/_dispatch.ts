@@ -20,7 +20,8 @@ export default function handler(req: any, res: any) {
       }
     }
 
-    req.url = `/api/${safePath}${search.size ? `?${search.toString()}` : ""}`;
+    const queryString = search.toString();
+    req.url = `/api/${safePath}${queryString ? `?${queryString}` : ""}`;
 
     const loaded: any = require("../dist/server.cjs");
     const app = loaded.default ?? loaded;
