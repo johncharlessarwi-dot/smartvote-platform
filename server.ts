@@ -534,7 +534,15 @@ app.post("/api/ai-architect", async (req, res) => {
   }
 });
 
-async function startServer() {
+function attachProductionStatic(): void {
+  const distPath = path.join(process.cwd(), "dist");
+  app.use(express.static(distPath, { index: false, fallthrough: true }));
+  app.get("*all", (_req, res) => {
+    res.sendFile(path.join(distPath, "index.html"));
+  });
+}
+
+async function startServer(): Promise<void> {
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -542,11 +550,7 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
-    app.get('*all', (req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
+    attachProductionStatic();
   }
 
   app.listen(PORT, "0.0.0.0", () => {
@@ -554,4 +558,13 @@ async function startServer() {
   });
 }
 
-startServer();
+// Vercel invokes the exported Express application as a serverless function.
+// Keep the local Vite/Express listener for development and standalone hosting.
+const isVercelRuntime = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
+if (isVercelRuntime) {
+  attachProductionStatic();
+} else {
+  void startServer();
+}
+
+export default app;
