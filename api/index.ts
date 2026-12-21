@@ -1,7 +1,11 @@
-/** Invoke the shared Express application and report initialization failures safely. */
+/** Invoke the bundled Express application in the Vercel Node.js runtime. */
 export default async function handler(req: any, res: any) {
   try {
-    const { default: app } = await import("../server.ts");
+    const loaded: any = await import("../dist/server.cjs");
+    const app = loaded.default?.default ?? loaded.default;
+    if (typeof app !== "function") {
+      throw new Error("The bundled Express application did not export a request handler.");
+    }
     return app(req, res);
   } catch (error) {
     console.error("SmartVote API initialization failed:", error);
