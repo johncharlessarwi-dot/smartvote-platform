@@ -1,5 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { prisma } from "./db";
+import { PLAN_LIMITS } from "../config/plans";
+import { planLimitResponse, recordPlanLimitBlock, wouldExceedPlanLimit } from "./plan-limits";
 import {
   requireSession,
   requireTenantRole,
@@ -138,6 +140,13 @@ router.post(
 
     try {
       const election = await prisma.$transaction(async (transaction) => {
+        await transaction.$queryRaw`SELECT 1 FROM "Organization" WHERE "id" = ${organizationId(req)} FOR UPDATE`;
+        const now = new Date();
+        const monthlyUsage = await transaction.election.count({ where: { organizationId: organizationId(req), createdAt: { gte: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)), lt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)) } } });
+        if (wouldExceedPlanLimit("electionsPerCalendarMonth", monthlyUsage)) {
+          await recordPlanLimitBlock(transaction, { organizationId: organizationId(req), userId: userId(req), limitName: "electionsPerCalendarMonth", currentUsage: monthlyUsage, maxAllowed: PLAN_LIMITS.FREE.electionsPerCalendarMonth, targetType: "Election" });
+          return { planLimit: planLimitResponse("electionsPerCalendarMonth", monthlyUsage, PLAN_LIMITS.FREE.electionsPerCalendarMonth) };
+        }
         const created = await transaction.election.create({
           data: {
             organizationId: organizationId(req),
@@ -169,9 +178,10 @@ router.post(
             metadata: { title: created.title },
           },
         });
-        return created;
+        return { election: created };
       });
-      res.status(201).json({ election });
+      if ("planLimit" in election) { res.status(403).json(election.planLimit); return; }
+      res.status(201).json({ election: election.election });
     } catch {
       res.status(503).json({ error: "Election could not be created. Please retry." });
     }
@@ -335,6 +345,9 @@ router.post(
     const electionId = requestedElectionId(req);
     try {
       const result = await prisma.$transaction(async (transaction) => {
+        // Serialize launches per organization so two different drafts cannot both pass the overlap check.
+        await transaction.$queryRaw`SELECT 1 FROM "Organization" WHERE "id" = ${organizationId(req)} FOR UPDATE`;
+        await transaction.$queryRaw`SELECT 1 FROM "Election" WHERE "id" = ${electionId} FOR UPDATE`;
         const election = await transaction.election.findFirst({
           where: { id: electionId, organizationId: organizationId(req) },
           select: { id: true, title: true, status: true, startsAt: true, endsAt: true },
@@ -346,6 +359,11 @@ router.post(
           return { error: "INVALID_WINDOW" as const };
         }
 
+        const activeCount = await transaction.election.count({ where: { organizationId: organizationId(req), id: { not: election.id }, OR: [{ status: "ACTIVE", OR: [{ endsAt: null }, { endsAt: { gt: election.startsAt } }] }, { status: "SCHEDULED", startsAt: { lt: election.endsAt }, endsAt: { gt: election.startsAt } }] } });
+        if (wouldExceedPlanLimit("activeElections", activeCount)) {
+          await recordPlanLimitBlock(transaction, { organizationId: organizationId(req), userId: userId(req), limitName: "activeElections", currentUsage: activeCount, maxAllowed: PLAN_LIMITS.FREE.activeElections, targetType: "Election", targetId: election.id });
+          return { planLimit: planLimitResponse("activeElections", activeCount, PLAN_LIMITS.FREE.activeElections) };
+        }
         const positions = await transaction.position.findMany({
           where: { electionId: election.id },
           select: {
@@ -388,6 +406,7 @@ router.post(
         return { election: updated };
       });
 
+      if ("planLimit" in result) { res.status(403).json(result.planLimit); return; }
       if ("error" in result) {
         const responses: Record<string, [number, string]> = {
           NOT_FOUND: [404, "Election not found in the active organization."],
@@ -474,6 +493,12 @@ router.post(
       }
 
       const position = await prisma.$transaction(async (transaction) => {
+        await transaction.$queryRaw`SELECT 1 FROM "Election" WHERE "id" = ${election.id} FOR UPDATE`;
+        const currentUsage = await transaction.position.count({ where: { electionId: election.id } });
+        if (wouldExceedPlanLimit("positionsPerElection", currentUsage)) {
+          await recordPlanLimitBlock(transaction, { organizationId: organizationId(req), userId: userId(req), limitName: "positionsPerElection", currentUsage, maxAllowed: PLAN_LIMITS.FREE.positionsPerElection, targetType: "Position", targetId: election.id });
+          return { planLimit: planLimitResponse("positionsPerElection", currentUsage, PLAN_LIMITS.FREE.positionsPerElection) };
+        }
         const created = await transaction.position.create({
           data: {
             electionId: election.id,
@@ -492,9 +517,10 @@ router.post(
             metadata: { electionId: election.id, name: created.name },
           },
         });
-        return created;
+        return { position: created };
       });
-      res.status(201).json({ position });
+      if ("planLimit" in position) { res.status(403).json(position.planLimit); return; }
+      res.status(201).json({ position: position.position });
     } catch (error) {
       if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") {
         res.status(409).json({ error: "A position with this name already exists in the election." });

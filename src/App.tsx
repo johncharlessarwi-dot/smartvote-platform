@@ -122,6 +122,7 @@ export default function App() {
   const [tenantAccessLoading, setTenantAccessLoading] = useState(false);
   const [tenantAccessError, setTenantAccessError] = useState('');
   const [tenantOrganizationForm, setTenantOrganizationForm] = useState({ name: '', contactEmail: '', logoUrl: '' });
+  const [planUsage, setPlanUsage] = useState<any>(null);
   const [tenantOrganizationLoading, setTenantOrganizationLoading] = useState(false);
   const [tenantOrganizationSaving, setTenantOrganizationSaving] = useState(false);
   const [tenantOrganizationError, setTenantOrganizationError] = useState('');
@@ -328,6 +329,14 @@ export default function App() {
       setPasswordResetConfirmBusy(false);
     }
   };
+
+  const loadPlanUsage = async () => {
+    try {
+      const response = await fetch('/api/tenant/plan-usage', { credentials: 'include' });
+      if (response.ok) setPlanUsage(await response.json());
+    } catch { /* keep the dashboard usable when usage data is unavailable */ }
+  };
+  useEffect(() => { if (orgAuthUser.loggedIn) void loadPlanUsage(); }, [orgAuthUser.loggedIn, orgAuthUser.orgId]);
 
   const handleOrgLogout = async () => {
     setMfaRequired(false);
@@ -3848,6 +3857,18 @@ export default function App() {
             {/* Sub-Tab 1: Overview */}
             {orgDashboardSubTab === 'overview' && (
               <div className="space-y-6 animate-fadeIn">
+                <section className="rounded-3xl border border-blue-200 bg-blue-50 p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wider text-blue-700">Current plan</p><h3 className="text-2xl font-extrabold text-slate-900">{planUsage?.plan || 'FREE'}</h3></div><span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-blue-700">No billing required</span></div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {planUsage && Object.entries(planUsage.limits).map(([key, max]) => {
+                      const values: Record<string, number> = { electionsPerCalendarMonth: planUsage.usage.electionsPerCalendarMonth, activeElections: planUsage.usage.activeElections, adminAccountsPerOrganization: planUsage.usage.adminAccountsPerOrganization };
+                      const labels: Record<string, string> = { electionsPerCalendarMonth: 'Elections created this month', activeElections: 'Active elections', votersPerElection: 'Voters per election', positionsPerElection: 'Positions per election', candidatesPerElection: 'Candidates per election', adminAccountsPerOrganization: 'Admin/manager accounts' };
+                      return <div key={key} className="rounded-2xl bg-white p-3 border border-blue-100"><p className="text-xs font-semibold text-slate-600">{labels[key] || key}</p><p className="text-xl font-extrabold text-slate-900">{key in values ? `${values[key]} / ${max ?? '∞'}` : `Max ${max ?? '∞'} per election`}</p>{key in values && max !== null && values[key] >= Number(max) && <p className="text-xs font-semibold text-amber-700">Limit reached — Contact us to increase your limits</p>}</div>;
+                    })}
+                  </div>
+                  {planUsage?.usage?.elections?.map((item: any) => <div key={item.electionId} className="text-xs text-slate-600"><p>{item.title}: {item.votersPerElection}/{planUsage.limits.votersPerElection} voters · {item.positionsPerElection}/{planUsage.limits.positionsPerElection} positions · {item.candidatesPerElection}/{planUsage.limits.candidatesPerElection} candidates</p>{(item.votersPerElection >= planUsage.limits.votersPerElection || item.positionsPerElection >= planUsage.limits.positionsPerElection || item.candidatesPerElection >= planUsage.limits.candidatesPerElection) && <p className="font-semibold text-amber-700">An election limit has been reached — Contact us to increase your limits</p>}</div>)}
+                  <button onClick={loadPlanUsage} className="text-xs font-bold text-blue-700 underline">Refresh plan usage</button>
+                </section>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-2">
                     <p className="text-xs font-bold text-slate-500 uppercase font-mono">Active Elections</p>

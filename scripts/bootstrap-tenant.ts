@@ -60,7 +60,7 @@ async function main(): Promise<void> {
             },
           },
         },
-        subscription: { create: { plan: "FREE", status: "TRIALING" } },
+        subscription: { create: { plan: "FREE", status: "ACTIVE" } },
       },
       select: { id: true, name: true, slug: true },
     });
