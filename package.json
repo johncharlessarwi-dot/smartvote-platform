@@ -39,6 +39,6 @@
     "typescript": "~7.0.2",
     "vite": "^6.2.3",
     "@types/express": "^5.0.6",
-    "prisma": "^6.19.0"
+    "prisma": "^7.10.1"
   }
 }
