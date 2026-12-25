@@ -111,7 +111,6 @@ The project combines a modern web interface with AI-assisted functionality to ex
 | Express 5 | Database-backed API runtime |
 | PostgreSQL + Prisma 6 | Persistent tenant, election and ballot data |
 | Tailwind CSS 4 | Utility-first styling |
-| Express 4 | Backend API framework |
 | Google GenAI SDK | Gemini AI integration |
 | Motion | Interface animation |
 | Lucide React | Icon library |
@@ -170,27 +169,35 @@ npm install
 
 ### 3. Configure environment variables
 
-Check the project files for the environment variable names expected by the application. If the app uses Gemini, create the appropriate local environment file and configure the required API key.
+Copy `.env.example` to `.env`. Configure PostgreSQL, the public HTTPS application URL and origin, transactional email, MFA encryption and two independent ballot keys. Gemini is optional for core identity and election workflows.
 
-Example only:
+Never commit real credentials or cryptographic keys to GitHub.
 
-```env
-GEMINI_API_KEY=your_api_key_here
+### 4. Validate and migrate the database
+
+```bash
+npm run db:validate
+npm run db:migrate:deploy
 ```
 
-**Security:** Never commit real API keys or other secrets to GitHub. Keep privileged API calls on the server when required by your architecture.
+### 5. Bootstrap the first organization
 
-### 4. Start the development server
+Set the one-time `BOOTSTRAP_ORG_*` and `BOOTSTRAP_ADMIN_*` variables securely, then run `npm run bootstrap:tenant` against a new empty database. Remove those variables immediately after success. Enroll owner/admin MFA before privileged election operations.
+
+### 6. Start the development server
 
 ```bash
 npm run dev
 ```
 
 Use the scripts defined in `package.json` as the source of truth for available development, build, and test commands.
-
 ---
 
-## 🚦 Production readiness\n\nSee the [FREE-tier go-live checklist](docs/production/GO-LIVE-CHECKLIST.md) for required environment variables, database bootstrap, readiness checks, acceptance tests and release gates. The `/api/ready` endpoint checks configuration and database connectivity without returning secret values. It does not send a test email or certify election security.\n\n## 🔒 Security Comes First
+## 🚦 Production readiness
+
+See the [FREE-tier go-live checklist](docs/production/GO-LIVE-CHECKLIST.md) for required environment variables, database bootstrap, readiness checks, acceptance tests and release gates. The `/api/ready` endpoint checks configuration and database connectivity without returning secret values. It does not send a test email or certify election security.
+
+## 🔒 Security Comes First
 
 Election-related software needs much stronger safeguards than a typical demonstration application.
 
@@ -214,14 +221,14 @@ Election-related software needs much stronger safeguards than a typical demonstr
 
 </div>
 
-- [ ] Verify and document existing functionality
-- [ ] Improve responsive layouts and accessibility
-- [ ] Add and test reliable error handling
-- [ ] Verify authentication and server-side authorization
-- [ ] Improve AI response validation and failure handling
-- [ ] Add automated tests for critical workflows
-- [ ] Document deployment and environment configuration
-- [ ] Conduct independent security reviews before real-world election use
+- [x] Database-backed organization identity, sessions and tenant membership
+- [x] MFA, account recovery, invitations and audit events
+- [x] Draft election, voter eligibility and candidate approval workflows
+- [x] Encrypted ballot submission, duplicate-vote prevention and aggregate tally checks
+- [x] FREE-plan usage limits and enforcement
+- [ ] Complete production environment setup and operational validation
+- [ ] Complete accessibility, load, backup/restore and incident-recovery exercises
+- [ ] Complete independent election-security and cryptographic review before real-world use
 
 ---
 
