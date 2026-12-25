@@ -22,7 +22,7 @@
 
 <br/><br/>
 
-**A modern platform concept for election management, digital voting workflows, and AI-assisted election insights.**
+**A multi-tenant election-management platform with database-backed organization accounts, election workflows, encrypted ballot submission, post-election tallying and FREE-plan controls.**
 
 [Explore Repository](https://github.com/johncharlessarwi-dot/smartvote-platform) · [Report a Bug](https://github.com/johncharlessarwi-dot/smartvote-platform/issues) · [Request a Feature](https://github.com/johncharlessarwi-dot/smartvote-platform/issues)
 
@@ -87,7 +87,7 @@ The project combines a modern web interface with AI-assisted functionality to ex
 </tr>
 </table>
 
-> **Important:** These are platform goals and design concepts. Confirm each feature against the current source code before presenting it as implemented. This README alone does not establish that the system is production-ready or that it conducts secure elections.
+> **Implementation boundary:** Organization identity, email verification, sessions, tenant membership, MFA, draft elections, voter eligibility, candidate review, encrypted ballot submission, duplicate-vote prevention, aggregate tallying and FREE-plan limits have implementation and test coverage. Real-world election use still requires production configuration, operational validation and independent election-security review. A successful build is not a security certification.
 
 ---
 
@@ -108,6 +108,8 @@ The project combines a modern web interface with AI-assisted functionality to ex
 | React 19 | Component-based user interface |
 | TypeScript 5.8 | Type-safe application development |
 | Vite 6 | Development server and build tooling |
+| Express 5 | Database-backed API runtime |
+| PostgreSQL + Prisma 6 | Persistent tenant, election and ballot data |
 | Tailwind CSS 4 | Utility-first styling |
 | Express 4 | Backend API framework |
 | Google GenAI SDK | Gemini AI integration |
@@ -188,7 +190,7 @@ Use the scripts defined in `package.json` as the source of truth for available d
 
 ---
 
-## 🔒 Security Comes First
+## 🚦 Production readiness\n\nSee the [FREE-tier go-live checklist](docs/production/GO-LIVE-CHECKLIST.md) for required environment variables, database bootstrap, readiness checks, acceptance tests and release gates. The `/api/ready` endpoint checks configuration and database connectivity without returning secret values. It does not send a test email or certify election security.\n\n## 🔒 Security Comes First
 
 Election-related software needs much stronger safeguards than a typical demonstration application.
 
