@@ -43,14 +43,16 @@ Do not run bootstrap against an existing database. Do not paste passwords, conne
 After deployment configuration and migrations, request `/api/ready`.
 
 The endpoint returns HTTP 200 only when:
+- `NODE_ENV=production` is set;
 - a PostgreSQL URL is configured and the database can be reached;
+- Prisma migration history is present with no unfinished migration, and the core organization, user, election, ballot, participation, audit and rate-limit tables exist;
 - the application URL and origin are valid HTTPS origins and match;
 - transactional email credentials and sender are configured;
 - MFA and ballot cryptographic keys have the required format;
 - ballot encryption and integrity keys are different; and
 - mandatory admin MFA is enabled.
 
-HTTP 503 means the service is not ready. The response reports failed check names only; it never returns secret values. Database connectivity is tested. Email configuration is checked for presence only—no test email is sent and provider delivery is not certified by this endpoint.
+HTTP 503 means the service is not ready. The response reports failed check names only; it never returns secret values. Database connectivity, migration history and core table presence are tested. Email configuration is checked for presence only—no test email is sent and provider delivery is not certified by this endpoint.
 
 ## 4. Verify core workflows in a non-production test organization
 
