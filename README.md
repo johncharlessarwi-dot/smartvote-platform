@@ -1,4 +1,4 @@
-<img align="right" width="120" alt="John Charles Sarwi" src="https://avatars.githubusercontent.com/u/263143496?v=4" />
+<img align="right" width="120" height="120" alt="John Charles Sarwi" style="border-radius: 50%; object-fit: cover;" src="https://avatars.githubusercontent.com/u/263143496?v=4" />
 
 
 [![Proprietary License](https://img.shields.io/badge/license-Proprietary-red.svg)](LICENSE)
