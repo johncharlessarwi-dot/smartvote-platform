@@ -15,6 +15,8 @@ function isPostgresUrl(value: string | undefined): boolean {
     parsed &&
     (parsed.protocol === "postgres:" || parsed.protocol === "postgresql:") &&
     parsed.hostname &&
+    parsed.hostname.toLowerCase() !== "host" &&
+    !(parsed.username.toLowerCase() === "user" && parsed.password.toLowerCase() === "password") &&
     !/[<>{}]/.test(value ?? ""),
   );
 }
@@ -34,6 +36,7 @@ export function inspectRuntimeConfiguration(env: RuntimeEnvironment) {
   const integrityKey = env.BALLOT_INTEGRITY_KEY?.trim() ?? "";
 
   const checks = {
+    productionMode: env.NODE_ENV?.trim() === "production",
     databaseUrl: isPostgresUrl(env.DATABASE_URL),
     appUrlHttps: appUrl?.protocol === "https:",
     appOriginHttps: appOrigin?.protocol === "https:",
