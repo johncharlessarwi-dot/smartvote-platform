@@ -3,6 +3,7 @@ import test from "node:test";
 import { inspectRuntimeConfiguration } from "../src/config/runtime-readiness";
 
 const validEnvironment = {
+  NODE_ENV: "production",
   DATABASE_URL: "postgresql://smartvote:secret@db.example.test:5432/smartvote?schema=public",
   APP_URL: "https://smartvote.example.test",
   APP_ORIGIN: "https://smartvote.example.test",
@@ -17,6 +18,7 @@ const validEnvironment = {
 test("production configuration passes when all required settings are valid", () => {
   const result = inspectRuntimeConfiguration(validEnvironment);
   assert.deepEqual(result.missing, []);
+  assert.equal(result.checks.productionMode, true);
   assert.equal(result.checks.databaseUrl, true);
   assert.equal(result.checks.applicationOriginsMatch, true);
   assert.equal(result.checks.ballotKeysAreDistinct, true);
@@ -60,4 +62,14 @@ test("non-PostgreSQL database URLs and disabled admin MFA fail the production ga
   });
   assert.equal(result.checks.databaseUrl, false);
   assert.equal(result.checks.adminMfaRequired, false);
+});
+
+test("development mode and example database placeholders cannot pass production readiness", () => {
+  const result = inspectRuntimeConfiguration({
+    ...validEnvironment,
+    NODE_ENV: "development",
+    DATABASE_URL: "postgresql://USER:PASSWORD@HOST:5432/smartvote?schema=public",
+  });
+  assert.equal(result.checks.productionMode, false);
+  assert.equal(result.checks.databaseUrl, false);
 });
