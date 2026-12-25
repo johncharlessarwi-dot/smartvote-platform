@@ -13,6 +13,7 @@ import { onboardingRouter } from "./src/server/onboarding";
 import { organizationRouter } from "./src/server/organization";
 import { accountRecoveryRouter } from "./src/server/account-recovery";
 import { mfaRouter } from "./src/server/mfa-router";
+import { getRuntimeReadiness } from "./src/server/readiness";
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -110,6 +111,13 @@ const architectureData = {
 
 app.get("/api/architecture", (req, res) => {
   res.json(architectureData);
+});
+
+app.get("/api/ready", async (_req, res) => {
+  const readiness = await getRuntimeReadiness();
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.status(readiness.status === "ready" ? 200 : 503).json(readiness);
 });
 
 // Real identity/session endpoints are mounted before legacy prototype routes.
