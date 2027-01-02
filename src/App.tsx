@@ -4210,7 +4210,7 @@ export default function App() {
       {/* Enterprise Footer */}
       <footer className="bg-slate-900 text-slate-400 py-6 px-6 text-center text-xs border-t border-slate-800 mt-auto">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
-          <div>© 2026 SmartVote AI Enterprise Election Platform. All rights reserved.</div>
+          <div>Happy New Year 2027 · © 2027 SmartVote AI Enterprise Election Platform. All rights reserved.</div>
           <div className="flex space-x-6 text-slate-400 font-mono text-[11px]">
             <span>TENANT_SCOPE: SESSION-BOUND</span>
             <span>BALLOT_SECURITY: NOT CERTIFIED</span>
